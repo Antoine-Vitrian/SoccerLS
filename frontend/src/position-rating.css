@@ -1,0 +1,58 @@
+.position-rating {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+.position-rating > b {
+  font-size: inherit;
+  font-weight: 750;
+}
+.position-rating .position-loss {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  color: #ffbb85;
+  font-weight: 700;
+  font-size: 10px;
+}
+.position-loss svg {
+  flex-shrink: 0;
+}
+.pitch-player .position-rating {
+  display: flex;
+  width: max-content;
+  max-width: 90px;
+  margin: 3px auto 0;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: #071c25d9;
+  color: #ecf9ef;
+  font-size: 11px;
+}
+.pitch-player .position-rating.out-of-position {
+  outline: 1px solid #ffbc7966;
+}
+.pitch-player .position-rating .position-loss {
+  font-size: 10px;
+}
+.player-browser-table .position-rating {
+  min-height: 27px;
+}
+.position-rating-note {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.arena-player .position-rating {
+  background: #071c25e0;
+  padding: 3px 4px;
+  border-radius: 4px;
+  color: #edf9f0;
+}

@@ -1,0 +1,224 @@
+import { useState, type ReactNode, type PointerEvent } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Search } from 'lucide-react'
+import { normalize } from './competitionUtils'
+import type { Player } from './types'
+import './players.css'
+import PositionRating from './PositionRating'
+import { positionRating } from './positionFit'
+
+type Column = 'number' | 'name' | 'position' | 'age' | 'ability' | 'nationality' | 'foot' | 'role'
+const columns: { key: Column; label: string }[] = [
+  { key: 'number', label: 'Nº' },
+  { key: 'name', label: 'Jogador' },
+  { key: 'position', label: 'Posição' },
+  { key: 'ability', label: 'GER' },
+  { key: 'age', label: 'Idade' },
+  { key: 'nationality', label: 'Nacionalidade' },
+  { key: 'foot', label: 'Pé' },
+  { key: 'role', label: 'Função' },
+]
+
+export default function PlayerTable({
+  players,
+  lineup,
+  actions,
+  initialSort = 'number',
+  label = 'Elenco',
+  onPlayerPointerDown,
+  draggedId,
+  onPlayerSelect,
+  selectedPlayerId,
+  targetPosition,
+}: {
+  players: Player[]
+  lineup: (string | null)[]
+  actions?: (player: Player) => ReactNode
+  initialSort?: Column
+  label?: string
+  onPlayerPointerDown?: (id: string, event: PointerEvent<HTMLElement>) => void
+  draggedId?: string | null
+  onPlayerSelect?: (id: string) => void
+  selectedPlayerId?: string | null
+  targetPosition?: string
+}) {
+  const [query, setQuery] = useState('')
+  const [position, setPosition] = useState('')
+  const [sort, setSort] = useState<Column>(initialSort)
+  const [descending, setDescending] = useState(initialSort === 'ability')
+  const positionOrder = ['GOL', 'ZAG', 'LE', 'LD', 'VOL', 'MC', 'MEI', 'PE', 'PD', 'ATA']
+  const positions = [...new Set(players.map((p) => p.position))].sort((a, b) => {
+    const ia = positionOrder.indexOf(a)
+    const ib = positionOrder.indexOf(b)
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b, 'pt-BR')
+  })
+  const value = (p: Player, key: Column): string | number =>
+    key === 'role'
+      ? [
+          lineup.includes(p.id) ? 'Titular' : 'Reserva',
+          p.captain ? 'Capitão C' : '',
+          p.penalty_order ? `P${p.penalty_order}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : key === 'ability'
+        ? positionRating(p, targetPosition).overall
+        : p[key]
+  const shown = players
+    .filter(
+      (p) =>
+        (!position || p.position === position) &&
+        normalize(columns.map((c) => value(p, c.key)).join(' ')).includes(normalize(query.trim())),
+    )
+    .sort((a, b) => {
+      const av = value(a, sort),
+        bv = value(b, sort)
+      const comparison =
+        typeof av === 'number' && typeof bv === 'number'
+          ? av - bv
+          : String(av).localeCompare(String(bv), 'pt-BR', { numeric: true, sensitivity: 'base' })
+      return (descending ? -comparison : comparison) || a.number - b.number
+    })
+
+  return (
+    <div className="player-browser">
+      <div className="roster-tools">
+        <div className="search-input">
+          <Search size={15} />
+          <input
+            aria-label={label === 'Elenco' ? 'Buscar jogador' : 'Buscar jogador para escalar'}
+            placeholder="Buscar jogadores…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        <select
+          className="position-filter"
+          aria-label="Filtrar por posição"
+          value={position}
+          onChange={(e) => setPosition(e.target.value)}
+        >
+          <option value="">Todas as posições</option>
+          {positions.map((pos) => (
+            <option key={pos} value={pos}>
+              {pos}
+            </option>
+          ))}
+        </select>
+        <span className="muted">
+          {shown.length} de {players.length} jogadores
+        </span>
+        {(query || position) && (
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              setQuery('')
+              setPosition('')
+            }}
+          >
+            Limpar busca
+          </button>
+        )}
+      </div>
+      <p className="help-text player-filter-help">Clique no título de uma coluna para ordenar.</p>
+      {targetPosition && (
+        <p className="position-rating-note">
+          GER ao atuar como {targetPosition}. A seta indica a perda em relação ao geral natural.
+        </p>
+      )}
+      <div className="table-scroll">
+        <table className="roster-table player-browser-table" aria-label={label}>
+          <thead>
+            <tr>
+              {columns.map(({ key, label: title }) => (
+                <th
+                  key={key}
+                  aria-sort={sort === key ? (descending ? 'descending' : 'ascending') : 'none'}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (sort === key) setDescending(!descending)
+                      else {
+                        setSort(key)
+                        setDescending(false)
+                      }
+                    }}
+                  >
+                    {title}
+                    {sort === key ? (
+                      descending ? (
+                        <ArrowDown size={13} />
+                      ) : (
+                        <ArrowUp size={13} />
+                      )
+                    ) : (
+                      <ArrowUpDown size={13} />
+                    )}
+                  </button>
+                </th>
+              ))}
+              {actions && <th>Ações</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((p) => (
+              <tr
+                key={p.id}
+                className={`${draggedId === p.id ? 'lineup-drag-source' : ''} ${onPlayerSelect ? 'lineup-player-row' : ''} ${selectedPlayerId === p.id ? 'lineup-player-picked' : ''}`}
+                tabIndex={onPlayerSelect ? 0 : undefined}
+                aria-selected={onPlayerSelect ? selectedPlayerId === p.id : undefined}
+                onPointerDown={
+                  onPlayerPointerDown ? (event) => onPlayerPointerDown(p.id, event) : undefined
+                }
+                onClick={onPlayerSelect ? () => onPlayerSelect(p.id) : undefined}
+                onKeyDown={
+                  onPlayerSelect
+                    ? (event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          onPlayerSelect(p.id)
+                        }
+                      }
+                    : undefined
+                }
+              >
+                {columns.map(({ key }) => (
+                  <td key={key}>
+                    {key === 'name' ? (
+                      <strong>{p.name}</strong>
+                    ) : key === 'ability' ? (
+                      <span className="rating">
+                        <PositionRating player={p} assigned={targetPosition} />
+                      </span>
+                    ) : key === 'role' ? (
+                      <span className="role-badges">
+                        {p.captain && <b title="Capitão">C</b>}
+                        {!!p.penalty_order && (
+                          <b title="Prioridade nos pênaltis">P{p.penalty_order}</b>
+                        )}
+                        <span className="muted">
+                          {lineup.includes(p.id) ? 'Titular' : 'Reserva'}
+                        </span>
+                      </span>
+                    ) : (
+                      value(p, key)
+                    )}
+                  </td>
+                ))}
+                {actions && <td>{actions(p)}</td>}
+              </tr>
+            ))}
+            {!shown.length && (
+              <tr>
+                <td colSpan={columns.length + (actions ? 1 : 0)} className="muted">
+                  Nenhum jogador encontrado para estes filtros.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}

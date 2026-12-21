@@ -1,0 +1,111 @@
+.tactic-guide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.tactic-card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-alt);
+  min-width: 0;
+}
+.tactic-card > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tactic-card small {
+  text-transform: uppercase;
+  font-size: 9px;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+}
+.tactic-card strong {
+  font-size: 13px;
+  color: var(--text);
+}
+.tactic-card > p {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 9px 0 12px;
+}
+.tactic-card .tactic-pro,
+.tactic-card .tactic-con {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 9px;
+}
+.tactic-card svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.tactic-pro svg {
+  color: #5eca98;
+}
+.tactic-con svg {
+  color: #e5a669;
+}
+.tactic-card .tactic-pro p,
+.tactic-card .tactic-con p {
+  font-size: 11px;
+  color: var(--text);
+  line-height: 1.6;
+  margin: 0;
+}
+.tactic-card b {
+  display: block;
+  font-size: 10px;
+}
+.tactic-pro b {
+  color: #5eca98;
+}
+.tactic-con b {
+  color: #e5a669;
+}
+.live-management .tactic-guide {
+  grid-template-columns: 1fr;
+  margin: 10px 0;
+}
+.live-management .tactic-card {
+  background: #10233e;
+  border-color: #a2bde62b;
+}
+.live-management .tactic-card strong,
+.live-management .tactic-card .tactic-pro p,
+.live-management .tactic-card .tactic-con p {
+  color: #dce8fa;
+}
+.live-management .tactic-card > p,
+.live-management .tactic-card small {
+  color: #a1b8d6;
+}
+.substitution-reason {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #75dab00c;
+  border: 1px solid #75dab026;
+}
+.broadcast-timeline .substitution-reason p {
+  margin: 0;
+}
+.substitution-reason small {
+  font-size: 10px;
+  color: #a6c7d7;
+}
+@media (max-width: 700px) {
+  .live-management-options .tactic-guide {
+    order: 2;
+  }
+  .live-management-options > .help-text {
+    order: 3;
+  }
+  .tactic-guide {
+    grid-template-columns: 1fr;
+  }
+}

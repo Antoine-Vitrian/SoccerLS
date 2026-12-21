@@ -1,0 +1,99 @@
+html:has(dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+.modal {
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+.pitch-edit .pitch-player,
+.lineup-drag-handle {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+body.lineup-dragging,
+body.lineup-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+.lineup-drag-source {
+  opacity: 0.4;
+}
+.pitch-edit .pitch-player.lineup-drop-target .shirt {
+  outline: 3px solid var(--accent);
+  outline-offset: 5px;
+  box-shadow: 0 0 24px var(--accent);
+}
+.lineup-drag-handle {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px;
+  background: var(--panel-alt);
+  color: var(--text);
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.lineup-bench {
+  min-width: 0;
+}
+.lineup-bench.lineup-drop-target {
+  outline: 2px dashed var(--accent);
+  outline-offset: -5px;
+}
+.lineup-bench-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 270px;
+  overflow-y: auto;
+  margin-top: 14px;
+}
+.lineup-bench-list .lineup-drag-handle {
+  text-align: left;
+  margin: 0;
+  padding: 9px;
+  flex: 1 1 140px;
+}
+.lineup-bench-list small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.lineup-drag-preview {
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  max-width: 270px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 12px 40px #0008;
+  transform: translate(-50%, calc(-100% - 18px));
+}
+.lineup-drag-preview > b {
+  color: var(--accent);
+  font-size: 22px;
+}
+.lineup-drag-preview small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+  font-size: 11px;
+}
+@media (max-width: 700px) {
+  .lineup-bench-list {
+    max-height: none;
+    overflow: visible;
+  }
+}

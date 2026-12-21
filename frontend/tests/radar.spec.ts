@@ -1,0 +1,168 @@
+import { expect, test } from './fixtures'
+import type { Match, TrackingFrame } from '../src/types'
+
+test('campo 2D anima a partida, congela ao pausar e funciona no celular', async ({ page }) => {
+  test.setTimeout(45000)
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const league = await (
+    await page.request.post('/api/leagues', {
+      data: { name: `Radar ${Date.now()}`, team_ids: [1, 2], double_round: false },
+    })
+  ).json()
+  const matchId = league.next_match_id
+  expect(matchId).toBeTruthy()
+  await page.addInitScript((id) => localStorage.setItem('soccerls-league', String(id)), league.id)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto(`/#match/${matchId}`)
+  const radar = page.locator('.match-radar')
+  await expect(radar).toHaveAttribute('data-player-count', '22')
+  await expect(radar.locator('canvas')).toHaveCount(2)
+  await expect(page.getByText('O palco está pronto.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Simular jogo', exact: true }).click()
+  await expect(radar).toHaveAttribute('data-state', 'playing')
+  await expect
+    .poll(async () => Number(await radar.getAttribute('data-minute')), { timeout: 15000 })
+    .toBeGreaterThan(1)
+  const canvas = radar.locator('canvas').last()
+  const snapshot1 = await canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL())
+  await expect
+    .poll(() => canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL()))
+    .not.toBe(snapshot1)
+  await page.getByRole('button', { name: 'Pausar', exact: true }).click()
+  await expect(radar).toHaveAttribute('data-state', 'pausado')
+  const frozen = await canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL())
+  const ball = [await radar.getAttribute('data-ball-x'), await radar.getAttribute('data-ball-y')]
+  // Poll through a server refresh while paused; both canvas and ball remain unchanged.
+  await page.waitForResponse((response) => response.url().endsWith(`/api/matches/${matchId}`))
+  expect(await canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL())).toBe(frozen)
+  expect([
+    await radar.getAttribute('data-ball-x'),
+    await radar.getAttribute('data-ball-y'),
+  ]).toEqual(ball)
+  await page.getByRole('button', { name: 'Nomes', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Nomes', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByRole('button', { name: 'Trajetória', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Trajetória', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+  const select = page.getByLabel('Destacar jogador no campo')
+  const firstPlayer = await select.locator('optgroup option').first().getAttribute('value')
+  await select.selectOption(firstPlayer!)
+  await expect(page.locator('.selected-player-detail')).toBeVisible()
+  await page.getByRole('button', { name: 'Formação', exact: true }).click()
+  await expect(page.locator('.arena-player')).toHaveCount(22)
+  await page.getByRole('button', { name: 'Jogo 2D', exact: true }).click()
+  await expect(radar).toHaveAttribute('data-state', 'pausado')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await radar.scrollIntoViewIfNeeded()
+  const bounds = (await radar.locator('canvas').first().boundingBox())!
+  expect(bounds.height).toBeGreaterThan(bounds.width)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+  await page.screenshot({ path: test.info().outputPath('radar-mobile.png'), fullPage: true })
+  await page.setViewportSize({ width: 1440, height: 1080 })
+  await page.screenshot({ path: test.info().outputPath('radar-desktop.png'), fullPage: true })
+  await page.reload()
+  await expect(radar).toHaveAttribute('data-state', 'pausado')
+  expect([
+    await radar.getAttribute('data-ball-x'),
+    await radar.getAttribute('data-ball-y'),
+  ]).toEqual(ball)
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await page.getByLabel('Velocidade da simulação').selectOption('10')
+  await expect(radar.locator('.radar-speed')).toHaveText('10×')
+  await page.getByRole('button', { name: 'Ir ao resultado', exact: true }).click()
+  await expect(radar).toHaveAttribute('data-state', 'encerrado')
+  expect(errors).toEqual([])
+})
+
+test('acompanha cada passe na sequência correta e guarda o histórico', async ({ page }) => {
+  const base: Match = await (await page.request.get('/api/matches/1')).json()
+  const fields = [base.home, base.away].map((team, side) =>
+    team.lineup.map((id, slot) => ({
+      id: id!,
+      slot,
+      energy: 85,
+      yellow: 0,
+      x: (side ? 65 : 10) + slot * 2,
+      y: 10 + slot * 7,
+    })),
+  )
+  const [a, b, c] = fields[0].slice(3, 6).map((p) => p.id)
+  const tracking: TrackingFrame['tracking'] = {
+    phase: 'Construção da jogada',
+    possession_team_id: base.home.id,
+    carrier_id: a,
+    event_type: 'passing',
+    attack_direction: 1,
+    ball: { x: 16, y: 31 },
+    path: [{ x: 16, y: 31 }],
+    actions: [],
+  }
+  const frames: TrackingFrame[] = [{ minute: 4, tracking, fields }]
+  const game: Match = {
+    ...base,
+    id: 7878,
+    minute: 4,
+    status: 'live',
+    paused: 0,
+    step_seconds: 2,
+    frame_progress: 0,
+    tracking_frames: frames,
+    frame: { ...frames[0], stats: [{ possession: 55 }, { possession: 45 }], score: [0, 0] },
+  }
+  await page.route('**/api/matches/7878', (route) => route.fulfill({ json: game }))
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/#match/7878')
+  const radar = page.locator('.match-radar')
+  await expect(radar.locator('canvas')).toHaveCount(2)
+  await radar.scrollIntoViewIfNeeded()
+  const path = [tracking.ball, { x: 18, y: 38 }, { x: 20, y: 45 }]
+  const next: TrackingFrame = {
+    minute: 5,
+    fields,
+    tracking: {
+      ...tracking,
+      carrier_id: c,
+      path,
+      ball: path[2],
+      actions: [
+        {
+          kind: 'pass',
+          team_id: base.home.id,
+          label: 'Passe curto',
+          from_id: a,
+          to_id: b,
+          distance: 5,
+        },
+        {
+          kind: 'pass',
+          team_id: base.home.id,
+          label: 'Passe curto',
+          from_id: b,
+          to_id: c,
+          distance: 5,
+        },
+      ],
+    },
+  }
+  frames.push(next)
+  game.minute = 5
+  Object.assign(game.frame!, next)
+  const sequence = radar.locator('.radar-sequence li[data-kind="pass"]')
+  await expect(sequence).toHaveCount(1)
+  const names = radar.locator('.radar-action .radar-play-name')
+  const name = (id: string) => base.home.players.find((p) => p.id === id)!.name
+  await expect(names.first()).toHaveAttribute('title', name(a))
+  await expect(names.last()).toHaveAttribute('title', name(b))
+  await expect(sequence).toHaveCount(2)
+  await expect(names.first()).toHaveAttribute('title', name(b))
+  await expect(names.last()).toHaveAttribute('title', name(c))
+  await expect(radar.locator('.radar-action')).toContainText('5 m')
+})

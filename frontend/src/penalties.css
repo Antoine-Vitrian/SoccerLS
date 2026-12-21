@@ -1,0 +1,138 @@
+.penalty-broadcast {
+  background: #0a1b30;
+  color: #f1f6ff;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.penalty-heading {
+  text-align: center;
+  display: grid;
+  gap: 5px;
+  padding: 17px 8px 0;
+}
+.penalty-heading > span {
+  color: #9ec6dc;
+  font-size: clamp(9px, 1.8cqw, 11px);
+  letter-spacing: 1.6px;
+  font-weight: 700;
+}
+.penalty-heading > strong {
+  font-size: clamp(17px, 3.7cqw, 24px);
+  font-weight: 750;
+}
+.penalty-stadium {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.penalty-contestants {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #0a1b2a;
+  border-block: 1px solid #c1dfed1a;
+}
+.penalty-contestants > div {
+  padding: 16px 12px;
+  display: grid;
+  text-align: center;
+  gap: 5px;
+  overflow: hidden;
+}
+.penalty-contestants > div + div {
+  border-left: 1px solid #bdd8eb21;
+}
+.penalty-contestants span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  color: #8bf6ff;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: clamp(9px, 1.9cqw, 11px);
+  letter-spacing: 0.8px;
+}
+.penalty-contestants > div + div span {
+  color: #ffce6b;
+}
+.penalty-contestants b {
+  font-size: clamp(13px, 2.6cqw, 17px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.penalty-contestants small {
+  color: #b4c7dd;
+  font-size: clamp(11px, 2.3cqw, 13px);
+}
+.penalty-scorecard {
+  padding: 16px 22px;
+  display: grid;
+  gap: 13px;
+}
+.penalty-scorecard > div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.penalty-scorecard strong {
+  width: 40px;
+  font-size: 12px;
+}
+.penalty-scorecard span {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.penalty-scorecard i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1px solid #7694b0;
+  background: #24394d;
+}
+.penalty-scorecard i.active {
+  border: 2px solid #f5d489;
+  box-shadow: 0 0 0 3px #ffda731c;
+}
+.penalty-scorecard i.scored {
+  background: #94efb9;
+  border-color: #d8ffb5;
+}
+.penalty-scorecard i.missed {
+  background: #ff7a8d;
+  border-color: #ffc1cb;
+}
+.kick-replay,
+.kick-repeat {
+  border: 1px solid #9acbfc33;
+  background: #2f599429;
+  color: #b8d8ff;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  font-size: 11px;
+  margin-top: 12px;
+}
+.kick-repeat {
+  margin: 12px auto;
+}
+.kick-replay:hover,
+.kick-repeat:hover {
+  background: #36619c55;
+}
+.modal:has(.penalty-broadcast) {
+  width: min(640px, 96vw);
+  padding-bottom: 0;
+}
+@container (max-width:400px) {
+  .penalty-contestants > div {
+    padding: 11px 4px;
+  }
+  .penalty-scorecard {
+    padding: 14px 12px;
+  }
+}

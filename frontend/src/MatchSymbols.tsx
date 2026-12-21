@@ -1,0 +1,191 @@
+import { ArrowDownLeft, ArrowUpRight, HeartPulse } from 'lucide-react'
+import { Shirt } from './TeamKits'
+import type { Kit, MatchEvent, Player } from './types'
+
+export function FootballIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="10.5" fill="#f8fbff" stroke="#17284b" />
+      <path
+        d="m12 7 4.8 3.5-1.8 5.6H9l-1.8-5.6L12 7Zm-7.9-1L7 6.9l.2 3.6-4.5 2.1M19.9 6 17 6.9l-.2 3.6 4.5 2.1M6.2 20.5l.5-3.5L9 16.1M17.8 20.5l-.5-3.5-2.3-.9M12 1.5V7"
+        fill="#17284b"
+        stroke="#17284b"
+        strokeWidth="1.1"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function CardIcon({
+  red = false,
+  double = false,
+  size = 16,
+}: {
+  red?: boolean
+  double?: boolean
+  size?: number
+}) {
+  return (
+    <svg width={size} height={size + 2} viewBox="0 0 18 22" aria-hidden="true">
+      {double && (
+        <rect
+          x="1"
+          y="1"
+          width="11"
+          height="16"
+          rx="2"
+          fill="#ffcf3b"
+          stroke="#10172b"
+          strokeWidth="1.2"
+        />
+      )}
+      <rect
+        x={double ? 5 : 3}
+        y={double ? 5 : 2}
+        width="11"
+        height="16"
+        rx="2"
+        fill={red ? '#ff526d' : '#ffd34d'}
+        stroke={red ? '#ff9bab' : '#ffe593'}
+        strokeWidth="1.2"
+      />
+    </svg>
+  )
+}
+
+export function playerEvents(events: MatchEvent[], teamId: number, playerId: string) {
+  const own = events.filter((e) => e.team_id === teamId && e.player_id === playerId)
+  return {
+    goals: own.filter((e) => e.type === 'goal'),
+    yellow: own.filter((e) => e.type === 'yellow'),
+    red: own.find((e) => e.type === 'red'),
+    entered: own.find((e) => e.type === 'substitution'),
+    left: events.find(
+      (e) => e.team_id === teamId && e.type === 'substitution' && e.out_id === playerId,
+    ),
+    injury: own.find((e) => e.type === 'injury'),
+  }
+}
+export const matchMinute = (minute: number) => (minute > 90 ? `90+${minute - 90}′` : `${minute}′`)
+
+export function PlayerMarkers({
+  events,
+  teamId,
+  playerId,
+}: {
+  events: MatchEvent[]
+  teamId: number
+  playerId: string
+}) {
+  const info = playerEvents(events, teamId, playerId)
+  return (
+    <span className="player-markers">
+      {!!info.goals.length && (
+        <span
+          className="kit-marker marker-goal"
+          role="img"
+          aria-label={`${info.goals.length} gol(s), ${info.goals.map((e) => matchMinute(e.minute)).join(', ')}`}
+          title={`Gols: ${info.goals.map((e) => matchMinute(e.minute)).join(', ')}`}
+        >
+          <FootballIcon size={15} />
+          {info.goals.length > 1 && <b>{info.goals.length}</b>}
+        </span>
+      )}
+      {!!info.yellow.length && (
+        <span
+          className="kit-marker marker-yellow"
+          role="img"
+          aria-label={`${info.yellow.length} cartão(ões) amarelo(s)`}
+          title={`Amarelo: ${info.yellow.map((e) => matchMinute(e.minute)).join(', ')}`}
+        >
+          <CardIcon double={info.yellow.length > 1} />
+        </span>
+      )}
+      {info.red && (
+        <span
+          className="kit-marker marker-red"
+          role="img"
+          aria-label={info.red.second_yellow ? 'Expulso pelo segundo amarelo' : 'Cartão vermelho'}
+          title={`Expulso aos ${matchMinute(info.red.minute)}${info.red.second_yellow ? ' · Segundo amarelo' : ''}`}
+        >
+          <CardIcon red />
+        </span>
+      )}
+      {info.entered && (
+        <span
+          className="kit-marker marker-in"
+          role="img"
+          aria-label={`Entrou aos ${matchMinute(info.entered.minute)}`}
+          title={`Entrou aos ${matchMinute(info.entered.minute)}`}
+        >
+          <ArrowUpRight size={14} />
+        </span>
+      )}
+      {info.left && (
+        <span
+          className="kit-marker marker-out"
+          role="img"
+          aria-label={`Saiu aos ${matchMinute(info.left.minute)}`}
+          title={`Saiu aos ${matchMinute(info.left.minute)}`}
+        >
+          <ArrowDownLeft size={14} />
+        </span>
+      )}
+      {info.injury && (
+        <span
+          className="kit-marker marker-injury"
+          role="img"
+          aria-label="Saiu lesionado"
+          title={`Lesão aos ${matchMinute(info.injury.minute)}`}
+        >
+          <HeartPulse size={13} />
+        </span>
+      )}
+    </span>
+  )
+}
+
+export function PlayerKit({
+  player,
+  color,
+  teamId,
+  events = [],
+  markers = true,
+  kit,
+}: {
+  kit?: Kit
+  player: Player
+  color: string
+  teamId: number
+  events?: MatchEvent[]
+  markers?: boolean
+}) {
+  const primary = kit?.primary || color
+  const rgb = primary
+    .slice(1)
+    .match(/.{2}/g)
+    ?.map((v) => parseInt(v, 16)) || [180, 210, 240]
+  const ink = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 135 ? '#0a1427' : '#ffffff'
+  return (
+    <span
+      className="player-kit"
+      style={{ '--kit-color': color, '--kit-ink': ink } as React.CSSProperties}
+    >
+      <span className="kit-jersey">
+        <Shirt
+          kit={kit || { design: 'plain', primary: color, secondary: '#ffffff', accent: ink }}
+        />
+        <b style={{ textShadow: `0 0 2px ${ink === '#ffffff' ? '#000000' : '#ffffff'}` }}>
+          {player.number}
+        </b>
+        {player.captain && (
+          <i className="kit-captain" title="Capitão">
+            C
+          </i>
+        )}
+      </span>
+      {markers && <PlayerMarkers teamId={teamId} playerId={player.id} events={events} />}
+    </span>
+  )
+}

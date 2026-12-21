@@ -1,0 +1,24 @@
+{
+  "groups": {
+    "GOL": "gk",
+    "ZAG": "def",
+    "LE": "wide_def",
+    "LD": "wide_def",
+    "VOL": "dm",
+    "MC": "mid",
+    "MEI": "am",
+    "PE": "wing",
+    "PD": "wing",
+    "ATA": "striker"
+  },
+  "related": [
+    ["def", "wide_def", "dm"],
+    ["dm", "mid", "am"],
+    ["am", "wing", "striker"]
+  ],
+  "natural": 1,
+  "same_group": 0.97,
+  "related_group": 0.935,
+  "unrelated": 0.84,
+  "goalkeeper": 0.65
+}

@@ -1,0 +1,86 @@
+{
+  "mentality": {
+    "Equilibrada": {
+      "summary": "Mantém equilíbrio entre atacar e proteger a defesa.",
+      "advantage": "Distribui o esforço e mantém opções nos dois setores.",
+      "disadvantage": "Tem menos presença ofensiva ou proteção do que uma postura especializada.",
+      "attack": 1, "defense": 1, "midfield": 1, "tempo": 1, "effort": 1, "depth": 0
+    },
+    "Ofensiva": {
+      "summary": "Adianta o time e aumenta o ritmo para buscar o gol.",
+      "advantage": "Mais força ofensiva e volume de finalizações.",
+      "disadvantage": "Deixa espaços atrás e aumenta o desgaste.",
+      "attack": 1.12, "defense": 0.93, "midfield": 1, "tempo": 1.07, "effort": 1.08, "depth": 4
+    },
+    "Defensiva": {
+      "summary": "Recua o time para proteger o próprio gol.",
+      "advantage": "Mais proteção defensiva e menor desgaste.",
+      "disadvantage": "Menos força de ataque e menor volume de finalizações.",
+      "attack": 0.88, "defense": 1.09, "midfield": 1, "tempo": 0.94, "effort": 0.94, "depth": -4
+    }
+  },
+  "attack": {
+    "Equilibrado": {
+      "summary": "Alterna passes curtos, jogo pelos lados e avanços diretos.",
+      "advantage": "Distribui a construção entre diferentes setores.",
+      "disadvantage": "Não recebe os benefícios de uma rota especializada.",
+      "attack": 1, "midfield": 1, "tempo": 1, "quality": 1, "effort": 1, "width": 1, "progress": 20, "combinations": 1
+    },
+    "Posse de bola": {
+      "summary": "Aproxima os apoios e avança com combinações mais curtas.",
+      "advantage": "Mais controle do meio e chances mais trabalhadas.",
+      "disadvantage": "Ritmo mais lento e dificuldade para abrir um bloco baixo.",
+      "attack": 0.98, "midfield": 1.15, "tempo": 0.91, "quality": 1.07, "effort": 1.02, "width": 0.95, "progress": 10, "combinations": 2
+    },
+    "Contra-ataque": {
+      "summary": "Cede espaço no meio e acelera a transição ao recuperar a bola.",
+      "advantage": "Chances mais perigosas contra a pressão alta.",
+      "disadvantage": "Menos posse e maior desgaste nas arrancadas.",
+      "attack": 1.04, "midfield": 0.9, "tempo": 1.04, "quality": 1.06, "effort": 1.06, "width": 1.04, "progress": 30, "combinations": 0
+    },
+    "Pelas pontas": {
+      "summary": "Abre o campo e usa pontas e laterais na construção.",
+      "advantage": "Mais participação dos lados e vantagem contra marcação individual.",
+      "disadvantage": "Exige mais dos jogadores de lado e cria chances menos centrais.",
+      "attack": 1.06, "midfield": 0.97, "tempo": 1.04, "quality": 0.96, "effort": 1.08, "width": 1.22, "progress": 22, "combinations": 1
+    },
+    "Bolas longas": {
+      "summary": "Busca o ataque com lançamentos e poucos passes intermediários.",
+      "advantage": "Chega mais rápido à frente e aumenta o volume de tentativas.",
+      "disadvantage": "Menos posse e finalizações com menor qualidade média.",
+      "attack": 1.03, "midfield": 0.88, "tempo": 1.08, "quality": 0.92, "effort": 1.02, "width": 1.02, "progress": 38, "combinations": 0
+    }
+  },
+  "defense": {
+    "Equilibrada": {
+      "summary": "Equilibra a disputa pela bola e a proteção dos espaços.",
+      "advantage": "Mantém esforço e risco moderados.",
+      "disadvantage": "Recupera menos bolas que a pressão alta e protege menos que o bloco baixo.",
+      "defense": 1, "midfield": 1, "effort": 1, "fouls": 0.12, "recovery": 0.1, "depth": 0, "opponent_quality": 1
+    },
+    "Pressão alta": {
+      "summary": "Adianta as linhas e tenta recuperar a bola perto do ataque.",
+      "advantage": "Mais recuperações e controle no meio-campo.",
+      "disadvantage": "Mais cansaço, mais faltas e vulnerabilidade ao contra-ataque.",
+      "defense": 0.99, "midfield": 1.1, "effort": 1.3, "fouls": 0.155, "recovery": 0.14, "depth": 7, "opponent_quality": 1.06
+    },
+    "Bloco baixo": {
+      "summary": "Recua as linhas e fecha os espaços perto da área.",
+      "advantage": "Protege o gol, reduz a qualidade das chances adversárias e conserva energia.",
+      "disadvantage": "Cede espaço no meio e recupera menos bolas na frente.",
+      "defense": 1.13, "midfield": 0.88, "effort": 0.85, "fouls": 0.1, "recovery": 0.075, "depth": -7, "opponent_quality": 0.94
+    },
+    "Marcação individual": {
+      "summary": "Aperta os adversários para dificultar a construção.",
+      "advantage": "Mais força nos duelos e recuperações.",
+      "disadvantage": "Mais faltas e desgaste, com espaços contra ataques pelas pontas.",
+      "defense": 1.07, "midfield": 0.98, "effort": 1.13, "fouls": 0.155, "recovery": 0.12, "depth": 0, "opponent_quality": 1
+    },
+    "Por zona": {
+      "summary": "Protege setores e mantém as linhas organizadas.",
+      "advantage": "Boa proteção dos espaços com esforço moderado.",
+      "disadvantage": "Pressiona menos e permite circulação e chances mais trabalhadas ao rival.",
+      "defense": 1.04, "midfield": 1.02, "effort": 0.97, "fouls": 0.11, "recovery": 0.095, "depth": -1, "opponent_quality": 1.03
+    }
+  }
+}

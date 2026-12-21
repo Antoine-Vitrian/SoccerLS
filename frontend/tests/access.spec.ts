@@ -1,0 +1,45 @@
+import { expect, test } from '@playwright/test'
+
+test('visitors can browse, register, log out and log in while mutations require an account', async ({
+  page,
+}, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/#table')
+  await expect(page.locator('.full-standings')).toBeVisible()
+  await expect(page.locator('.auth-enter')).toHaveText('Entrar')
+  expect((await page.request.post('/api/matches/1/start')).status()).toBe(401)
+  await page.getByRole('link', { name: 'Times e elencos', exact: true }).click()
+  await expect(page.locator('.team-card')).toHaveCount(4)
+  await page.getByRole('link', { name: 'Gerenciar ligas', exact: true }).click()
+  await expect(page.locator('.management-family').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Criar liga', exact: true }).click()
+  await expect(page).toHaveURL(/#login$/)
+  await page.getByRole('button', { name: 'Criar conta', exact: true }).click()
+  await page.getByLabel('Seu nome', { exact: true }).fill('Pessoa visitante')
+  const email = `visitante-${Date.now()}@example.com`
+  await page.getByLabel('E-mail', { exact: true }).fill(email)
+  await page.getByLabel('Senha', { exact: true }).fill('senha-visitante-123')
+  await page.screenshot({ path: info.outputPath('login-desktop.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Criar minha conta', exact: true }).click()
+  await expect(page).toHaveURL(/#manage$/)
+  await expect(page.locator('.auth-enter')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('.topbar .user-avatar')).toHaveText('PV')
+  await page.getByRole('button', { name: 'Sair da conta', exact: true }).click()
+  await expect(page.locator('.auth-enter')).toHaveText('Entrar')
+  await page.locator('.auth-enter').click()
+  await page.getByLabel('E-mail', { exact: true }).fill(email)
+  await page.getByLabel('Senha', { exact: true }).fill('senha-incorreta')
+  await page.getByRole('button', { name: 'Entrar na minha conta', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('E-mail ou senha incorretos')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBeTruthy()
+  await page.screenshot({ path: info.outputPath('login-mobile.png'), fullPage: true })
+  await page.getByLabel('Senha', { exact: true }).fill('senha-visitante-123')
+  await page.getByRole('button', { name: 'Entrar na minha conta', exact: true }).click()
+  await expect(page).toHaveURL(/#manage$/)
+  expect(errors).toEqual([])
+})

@@ -45,6 +45,9 @@ const eventNames: Record<string, string> = {
   save: 'DEFESA',
   shot: 'FINALIZAÇÃO',
   corner: 'ESCANTEIO',
+  foul: 'FALTA MARCADA',
+  offside: 'IMPEDIMENTO',
+  throw_in: 'ARREMESSO LATERAL',
   abandoned: 'ENCERRADO',
   tackle: 'DESARME',
   shootout_start: 'DECISÃO POR PÊNALTIS',
@@ -54,6 +57,10 @@ const eventNames: Record<string, string> = {
   tactical_change: 'ALTERAÇÃO TÁTICA',
 }
 const important = new Set([
+  'foul',
+  'save',
+  'corner',
+  'offside',
   'goal',
   'yellow',
   'red',
@@ -238,7 +245,6 @@ export default function MatchCenter({
   const canEdit = !!user && live && !inShootout && match.minute < (match.regular_duration ?? 93)
   const editing = showChanges && canEdit && !!match.paused
   const visibleEvents = match.events.filter((e) => allEvents || important.has(e.type))
-  const latestGoal = match.events.filter((e) => e.type === 'goal').at(-1)
   const winner = match.winner_id === match.home_id ? match.home : match.away
   return (
     <div className="match-broadcast">
@@ -432,7 +438,7 @@ export default function MatchCenter({
                 </select>
               </label>
               <span className="clock-help">
-                1× = 1 minuto a cada 2 segundos · Pênaltis em ritmo lento
+                1× ≈ 3 segundos por minuto · Disputa de pênaltis em ritmo lento
               </span>
               {canEdit && !editing && (
                 <button
@@ -558,18 +564,6 @@ export default function MatchCenter({
               </div>
             ))}
           </div>
-          {latestGoal && live && !match.paused && match.minute - latestGoal.minute <= 2 && (
-            <div
-              className="goal-flash"
-              key={`${latestGoal.minute}-${latestGoal.player_id}`}
-              role="status"
-            >
-              <FootballIcon size={21} />
-              <strong>GOOOL!</strong>
-              <span>{latestGoal.player_name}</span>
-              <small>{matchMinute(latestGoal.minute)}</small>
-            </div>
-          )}
           <div className="broadcast-grid">
             <MatchPitch
               match={match}

@@ -152,6 +152,7 @@ export function Pitch({
   draggedId,
   dropSlot,
   awayKit = false,
+  unavailableMap,
 }: {
   team: Team
   slots: Slot[]
@@ -163,6 +164,7 @@ export function Pitch({
   draggedId?: string | null
   dropSlot?: number | null
   awayKit?: boolean
+  unavailableMap?: Record<string, string>
 }) {
   const players = new Map(team.players.map((p) => [p.id, p]))
   const kit = teamKit(team, awayKit)
@@ -186,11 +188,12 @@ export function Pitch({
       {slots.map((slot, i) => {
         const entry = entries.find((p) => p.slot === i)
         const player = entry ? players.get(entry.id) : null
+        const unavailableReason = player ? unavailableMap?.[player.id] : undefined
         return (
           <button
             key={i}
             type="button"
-            className={`pitch-player ${selected === i ? 'selected' : ''} ${!player ? 'vacant' : ''} ${draggedId && player?.id === draggedId ? 'lineup-drag-source' : ''} ${dropSlot === i ? 'lineup-drop-target' : ''}`}
+            className={`pitch-player ${selected === i ? 'selected' : ''} ${!player ? 'vacant' : ''} ${unavailableReason ? 'pitch-player-unavailable' : ''} ${draggedId && player?.id === draggedId ? 'lineup-drag-source' : ''} ${dropSlot === i ? 'lineup-drop-target' : ''}`}
             data-lineup-slot={interactive ? i : undefined}
             onPointerDown={
               interactive && player && onPlayerPointerDown
@@ -227,6 +230,11 @@ export function Pitch({
                 {!!entry?.yellow && <i className="yellow-dot" />}
               </span>
               {player?.captain && <i className="captain-dot">C</i>}
+              {unavailableReason && (
+                <i className="injury-dot" title={unavailableReason} aria-label={unavailableReason}>
+                  +
+                </i>
+              )}
             </span>
             <strong>{player ? player.name.split(' ').slice(-1)[0] : slot.position}</strong>
             <small>

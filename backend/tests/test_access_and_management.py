@@ -87,7 +87,8 @@ def test_prestart_edits_rebuild_calendar_and_started_edition_locks_rules(client)
     assert client.post(f'/api/matches/{edited["next_match_id"]}/start').status_code == 200
     assert client.put(f'/api/leagues/{league["id"]}', json={**edited, "format": "knockout"}).status_code == 409
     assert client.put(f'/api/leagues/{league["id"]}', json={**edited, "team_ids": [1, 2, 3, 4]}).status_code == 409
-    assert client.put(f'/api/leagues/{league["id"]}', json={**edited, "name": "Identidade nova", "country": "Argentina"}).status_code == 200
+    assert client.put(f'/api/leagues/{league["id"]}', json={**edited, "name": "Identidade nova", "country": "Argentina"}).status_code == 422
+    assert client.put(f'/api/leagues/{league["id"]}', json={**edited, "name": "Identidade nova"}).status_code == 200
     assert client.get(f'/api/leagues/{league["id"]}').json()['matches'][0]['status'] == 'live'
 
 
@@ -146,7 +147,7 @@ def test_compact_live_score_uses_current_frame_and_hides_future_results(client, 
     live = client.get('/api/live-matches').json()[0]
     game = client.get(f'/api/matches/{mid}').json()
     assert live['minute'] == game['minute']
-    assert 0 < live['minute'] <= 17  # 2 seconds per minute, longer during penalties.
+    assert 1 <= live['minute'] < 35
     assert [live['home_score'], live['away_score']] == game['frame']['score']
     assert client.post(f'/api/matches/{mid}/control', json={"action": "pause"}).status_code == 200
     clock[0] += 20

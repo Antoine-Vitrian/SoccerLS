@@ -233,6 +233,104 @@
   background: #081b20;
   container-type: inline-size;
 }
+.goal-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 28px 20px;
+  text-align: center;
+  color: #f4fbff;
+  background:
+    radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--goal-color) 55%, transparent), transparent 42%),
+    linear-gradient(165deg, #04110c 0%, #0b2a1c 46%, #07151c 100%);
+  overflow: hidden;
+}
+.goal-screen::before,
+.goal-screen::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+.goal-screen::before {
+  inset: 16px;
+  border: 1px solid color-mix(in srgb, var(--goal-color) 62%, white 12%);
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px #ffffff10;
+}
+.goal-screen::after {
+  width: min(58%, 280px);
+  height: min(58%, 280px);
+  border: 1px solid #ffffff22;
+  border-radius: 50%;
+  box-shadow: 0 0 0 18px #ffffff08;
+}
+.goal-screen-kicker {
+  position: relative;
+  letter-spacing: 2.8px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #d5f5e4;
+}
+.goal-screen strong {
+  position: relative;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: clamp(84px, 18vw, 148px);
+  line-height: 0.78;
+  letter-spacing: 8px;
+  color: #f7ffe8;
+  text-shadow: 0 0 36px color-mix(in srgb, var(--goal-color) 78%, transparent);
+}
+.goal-screen b {
+  position: relative;
+  font-size: clamp(20px, 3.4vw, 32px);
+  font-weight: 750;
+}
+.goal-screen small {
+  position: relative;
+  color: #c5e7d4;
+  font-size: 14px;
+}
+.goal-screen em {
+  position: relative;
+  margin-top: 10px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: #e7f6ee;
+  background: #ffffff14;
+  border: 1px solid #ffffff18;
+  border-radius: 999px;
+  padding: 7px 16px;
+}
+.goal-screen.is-animated strong {
+  animation: goal-pop 0.7s ease-out both;
+}
+.goal-screen.is-animated b,
+.goal-screen.is-animated small,
+.goal-screen.is-animated em {
+  animation: goal-rise 0.55s ease-out 0.12s both;
+}
+@keyframes goal-pop {
+  from { transform: scale(0.72); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes goal-rise {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .goal-screen.is-animated strong,
+  .goal-screen.is-animated b,
+  .goal-screen.is-animated small,
+  .goal-screen.is-animated em {
+    animation: none;
+  }
+}
 .radar-canvas {
   width: 100%;
   line-height: 0;

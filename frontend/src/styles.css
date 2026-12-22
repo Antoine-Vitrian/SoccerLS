@@ -3109,6 +3109,7 @@ input[type='color'] {
   bottom: 25px;
   right: 25px;
   z-index: 60;
+  pointer-events: none;
   max-width: 500px;
   background: #304923;
   border: 1px solid #6a934c;
@@ -3136,6 +3137,7 @@ input[type='color'] {
 .toast .icon-button {
   flex-shrink: 0;
   color: inherit;
+  pointer-events: auto;
 }
 .mobile-menu,
 .mobile-scrim {

@@ -44,11 +44,11 @@ def synchronize(conn, match):
         while remaining > 0 and elapsed < match['duration']:
             index = min(int(elapsed), match['duration'])
             current = simulation['frames'][index]
-            penalty = bool(current.get('tracking', {}).get('penalty')) or 'shootout' in current
-            seconds = current.get('playback_seconds', 2)
+            penalty = bool((current.get('tracking', {}).get('penalty') or {}).get('shootout')) or 'shootout' in current
+            seconds = current.get('playback_seconds', 1)
             cost = seconds / (min(match['speed'], 2) if penalty else match['speed'])
             needed = (index + 1 - elapsed) * cost
-            if remaining < needed:
+            if remaining + 1e-9 < needed:
                 elapsed += remaining / cost
                 break
             elapsed = index + 1
@@ -109,8 +109,8 @@ def match_view(conn, match):
         result.update(home=snapshot[0], away=snapshot[1], events=visible, frame=frame, player_ratings=ratings)
         result['tracking_frames'] = [{k: f[k] for k in ('minute', 'fields', 'tracking')}
                                      for f in simulation['frames'][max(0, match['minute'] - 10):match['minute'] + 1]]
-        penalty = bool(frame.get('tracking', {}).get('penalty')) or 'shootout' in frame
-        result['step_seconds'] = frame.get('playback_seconds', 2) / (min(match['speed'], 2) if penalty else match['speed'])
+        penalty = bool((frame.get('tracking', {}).get('penalty') or {}).get('shootout')) or 'shootout' in frame
+        result['step_seconds'] = frame.get('playback_seconds', 1) / (min(match['speed'], 2) if penalty else match['speed'])
         result['frame_progress'] = max(0, min(1, match['elapsed'] - match['minute']))
         result['regular_duration'] = simulation.get('regular_duration', next((e['minute'] for e in simulation['events'] if e['type'] == 'shootout_start'), simulation['duration']))
     else:

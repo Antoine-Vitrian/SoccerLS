@@ -80,3 +80,12 @@ def validate_participants(conn, teams):
         if seen.intersection(ids):
             raise HTTPException(422, 'Há atletas em mais de uma equipe. Clubes e seleções com os mesmos jogadores devem disputar edições separadas.')
         seen.update(ids)
+
+
+def validate_league_country(teams, scope, country):
+    if scope != 'Nacional':
+        return
+    key = country_key(country)
+    outsiders = [team['name'] for team in teams if country_key(team.get('country') or 'Brasil') != key]
+    if outsiders:
+        raise HTTPException(422, f'Liga nacional de {country} só aceita times desse país.')

@@ -1,10 +1,15 @@
 import { useState, type FormEvent } from 'react'
-import { Trophy, Check, Search, Upload, Settings2, Shield, ArrowRight } from 'lucide-react'
+import { Trophy, Check, Search, Upload, Settings2, Shield, ArrowRight, ArrowLeft } from 'lucide-react'
 import { api, post } from './api'
 import ConfirmDialog from './ConfirmDialog'
-import { Crest, Modal } from './components'
+import { Crest } from './components'
 import { defaultCompetition, formatNames, normalize, readLogo } from './competitionUtils'
+import CountrySelect from './CountrySelect'
 import type { CompetitionSettings, League, Team } from './types'
+
+const teamCountry = (team: Team) => team.country || 'Brasil'
+const sameCountry = (team: Team, country: string) =>
+  normalize(teamCountry(team)) === normalize(country.trim())
 
 export default function CompetitionForm({
   teams,
@@ -28,16 +33,18 @@ export default function CompetitionForm({
         ]),
       ) as CompetitionSettings,
   )
+  const openingScope = initial?.scope || defaultCompetition.scope
+  const openingCountry = initial?.country || defaultCompetition.country
+  const openingTeams = teams.filter(
+    (t) =>
+      !t.ready_error &&
+      (openingScope !== 'Nacional' || sameCountry(t, openingCountry)),
+  )
   const [selected, setSelected] = useState(
-    initial?.team_ids ||
-      teams
-        .filter((t) => !t.ready_error)
-        .slice(0, 4)
-        .map((t) => t.id),
+    initial?.team_ids || openingTeams.slice(0, 4).map((t) => t.id),
   )
   const [count, setCount] = useState(
-    initial?.team_ids.length ||
-      Math.max(2, Math.min(4, teams.filter((t) => !t.ready_error).length)),
+    initial?.team_ids.length || Math.max(2, Math.min(4, openingTeams.length)),
   )
   const [tab, setTab] = useState('identity')
   const [query, setQuery] = useState('')
@@ -51,13 +58,27 @@ export default function CompetitionForm({
     initial &&
     (initial.finished_matches > 0 || initial.matches.some((m) => m.status === 'live'))
   )
-  const update = (value: Partial<CompetitionSettings>) => setConfig((c) => ({ ...c, ...value }))
-  const countries = [...new Set(teams.map((t) => t.country || 'Brasil'))].sort()
+  const national = config.scope === 'Nacional'
+  const eligible = (team: Team) => !national || sameCountry(team, config.country)
+  const update = (value: Partial<CompetitionSettings>) => {
+    const next = { ...config, ...value }
+    setConfig(next)
+    if (!locked && next.scope === 'Nacional' && next.country.trim().length >= 2) {
+      setSelected((ids) =>
+        ids.filter((id) => {
+          const team = teams.find((item) => item.id === id)
+          return !!team && sameCountry(team, next.country)
+        }),
+      )
+    }
+  }
+  const countries = [...new Set(teams.filter(eligible).map(teamCountry))].sort()
   const visible = teams.filter(
     (t) =>
+      eligible(t) &&
       normalize(t.name).includes(normalize(query)) &&
       (!kind || (t.kind || 'club') === kind) &&
-      (!country || (t.country || 'Brasil') === country),
+      (!country || teamCountry(t) === country),
   )
   const qualifiers = config.group_count * config.advance_per_group
   const invalid =
@@ -82,6 +103,14 @@ export default function CompetitionForm({
     if (config.name.trim().length < 3) {
       setTab('identity')
       setError('Dê um nome ao campeonato com pelo menos três caracteres.')
+      return
+    }
+    if (national && selected.some((id) => {
+      const team = teams.find((item) => item.id === id)
+      return !team || !sameCountry(team, config.country)
+    })) {
+      setTab('teams')
+      setError(`Liga nacional de ${config.country} só aceita times desse país.`)
       return
     }
     if (invalid || selected.length !== count) {
@@ -125,28 +154,72 @@ export default function CompetitionForm({
       setError((e as Error).message)
     }
   }
+  const title = edit
+    ? 'Editar campeonato'
+    : initial
+      ? `${initial.edition + 1}ª edição. Uma nova disputa.`
+      : 'Toda liga começa com uma ideia.'
+  const subtitle = edit
+    ? locked
+      ? 'A edição já começou. Nome, logo e região podem ser alterados.'
+      : 'Edite os dados, as regras e os participantes antes do primeiro jogo.'
+    : initial
+      ? 'Histórico preservado. Regras e participantes podem mudar na nova edição.'
+      : 'Cadastre a competição, defina as regras e escolha os clubes.'
+  const submitLabel = busy
+    ? 'Salvando…'
+    : edit
+      ? 'Salvar alterações'
+      : initial
+        ? 'Criar nova edição'
+        : 'Criar campeonato'
   return (
-    <Modal
-      title={
-        edit
-          ? 'Editar campeonato'
-          : initial
-            ? `${initial.edition + 1}ª edição. Uma nova disputa.`
-            : 'Toda liga começa com uma ideia.'
-      }
-      subtitle={
-        edit
-          ? locked
-            ? 'A edição já começou. Nome, logo e região podem ser alterados.'
-            : 'Edite os dados, as regras e os participantes antes do primeiro jogo.'
-          : initial
-            ? 'Histórico preservado. Regras e participantes podem mudar na nova edição.'
-            : 'Cadastre a competição, defina as regras e escolha os clubes.'
-      }
-      onClose={onClose}
-      wide
-    >
-      <div className="tabs form-tabs">
+    <div className="league-create-page">
+      <div className="page-heading">
+        <div>
+          <button className="text-button back" type="button" onClick={onClose}>
+            <ArrowLeft size={15} /> Todos os campeonatos
+          </button>
+          <h1>{title}</h1>
+          <p>{subtitle}</p>
+        </div>
+        <button
+          className="button button-primary"
+          type="submit"
+          form="league-create-form"
+          disabled={busy || !!invalid || selected.length !== count}
+        >
+          <Trophy size={16} />
+          {submitLabel}
+        </button>
+      </div>
+      <div className="league-create-preview panel">
+        <Crest
+          team={{
+            name: config.name || 'Campeonato',
+            short_name: 'SLS',
+            color: config.primary_color,
+            logo: config.logo,
+          }}
+          size={58}
+        />
+        <div>
+          <span className="eyebrow">
+            {initial ? `${initial.edition + (edit ? 0 : 1)}ª EDIÇÃO` : '1ª EDIÇÃO'}
+          </span>
+          <h2>{config.name || 'Seu campeonato'}</h2>
+          <p>
+            {formatNames[config.format]} <span className="dot-sep">·</span> {selected.length}/{count}{' '}
+            times <span className="dot-sep">·</span>{' '}
+            {config.scope === 'Nacional'
+              ? config.country
+              : config.scope === 'Continental'
+                ? config.continent
+                : 'Internacional'}
+          </p>
+        </div>
+      </div>
+      <div className="tabs" role="tablist">
         {[
           ['identity', 'Identidade', Trophy],
           ['rules', 'Formato e regras', Settings2],
@@ -155,34 +228,22 @@ export default function CompetitionForm({
           <button
             key={id as string}
             type="button"
+            role="tab"
+            aria-selected={tab === id}
             className={tab === id ? 'active' : ''}
             onClick={() => setTab(id as string)}
           >
-            {typeof Icon !== 'string' && <Icon size={14} />} {label as string}
+            {typeof Icon !== 'string' && <Icon size={16} />} {label as string}
           </button>
         ))}
       </div>
-      <form onSubmit={submit} noValidate>
+      <form id="league-create-form" className="league-create-form" onSubmit={submit} noValidate>
         <div hidden={tab !== 'identity'}>
-          <div
-            className="competition-identity-preview"
-            style={{ background: `linear-gradient(120deg,${config.secondary_color},#141814)` }}
-          >
-            <Crest
-              team={{
-                name: config.name || 'Campeonato',
-                short_name: 'SLS',
-                color: config.primary_color,
-                logo: config.logo,
-              }}
-              size={62}
-            />
+          <section className="panel form-panel">
+          <div className="section-heading">
             <div>
-              <span className="eyebrow">
-                {initial ? `${initial.edition + (edit ? 0 : 1)}ª EDIÇÃO` : '1ª EDIÇÃO'}
-              </span>
-              <h3 style={{ color: config.primary_color }}>{config.name || 'Seu campeonato'}</h3>
-              <small>{formatNames[config.format]}</small>
+              <h2>Identidade da liga</h2>
+              <p>Nome, alcance e escudo do campeonato.</p>
             </div>
           </div>
           <div className="form-grid">
@@ -235,16 +296,17 @@ export default function CompetitionForm({
                 <input value="Todos os países" disabled />
               </label>
             ) : (
-              <label>
-                País de referência
-                <input
-                  required
-                  maxLength={60}
-                  minLength={2}
-                  value={config.country}
-                  onChange={(e) => update({ country: e.target.value })}
-                />
-              </label>
+              <div className="league-country-field">
+                <label>
+                  País da liga
+                  <CountrySelect
+                    label="País da liga"
+                    value={config.country}
+                    onChange={(country) => update({ country })}
+                  />
+                </label>
+                <small>Só times deste país entram na liga.</small>
+              </div>
             )}
             <div className="span-2 logo-upload-row">
               <label className="button button-secondary upload-label">
@@ -269,8 +331,10 @@ export default function CompetitionForm({
               <small>PNG, JPG ou WebP · até 2 MB</small>
             </div>
           </div>
+          </section>
         </div>
         <div hidden={tab !== 'rules'}>
+          <section className="panel form-panel">
           <div className="tournament-presets">
             <span className="eyebrow">COMECE COM UM MODELO E AJUSTE AS REGRAS</span>
             <div>
@@ -559,9 +623,11 @@ export default function CompetitionForm({
               As regras podem ser ajustadas até o início da primeira partida desta edição.
             </p>
           </div>
+          </section>
         </div>
         {
           <div hidden={tab !== 'teams'}>
+            <section className="panel form-panel">
             <div className="form-grid">
               <label>
                 Número de times
@@ -573,7 +639,11 @@ export default function CompetitionForm({
                   min={2}
                   max={40}
                   value={count}
-                  onChange={(e) => setCount(+e.target.value)}
+                  onChange={(e) => {
+                    const next = Math.max(2, Math.min(40, Number(e.target.value) || 2))
+                    setCount(next)
+                    setSelected((ids) => ids.slice(0, next))
+                  }}
                 />
               </label>
               <div className="selection-count">
@@ -593,16 +663,18 @@ export default function CompetitionForm({
                   onChange={(e) => setQuery(e.target.value)}
                 />
               </div>
-              <select
-                aria-label="Filtrar participantes por país"
-                value={country}
-                onChange={(e) => setCountry(e.target.value)}
-              >
-                <option value="">Todos os países</option>
-                {countries.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
+              {!national && (
+                <select
+                  aria-label="Filtrar participantes por país"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                >
+                  <option value="">Todos os países</option>
+                  {countries.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              )}
               <select
                 aria-label="Filtrar participantes por tipo"
                 value={kind}
@@ -625,20 +697,26 @@ export default function CompetitionForm({
               </button>
             </div>
             <div className="league-team-picker">
-              {visible.map((t) => (
+              {visible.map((t) => {
+                const picked = selected.includes(t.id)
+                const full = selected.length >= count
+                const blocked = locked || !!t.ready_error || (!picked && full)
+                return (
                 <label
-                  className={`league-team-option ${selected.includes(t.id) ? 'checked' : ''} ${t.ready_error ? 'disabled' : ''}`}
+                  className={`league-team-option ${picked ? 'checked' : ''} ${blocked && !picked ? 'disabled' : ''}`}
                   key={t.id}
                 >
                   <input
                     type="checkbox"
                     aria-label={`Selecionar ${t.name}`}
-                    disabled={locked || !!t.ready_error}
-                    checked={selected.includes(t.id)}
+                    disabled={blocked}
+                    checked={picked}
                     onChange={(e) =>
-                      setSelected((ids) =>
-                        e.target.checked ? [...ids, t.id] : ids.filter((id) => id !== t.id),
-                      )
+                      setSelected((ids) => {
+                        if (!e.target.checked) return ids.filter((id) => id !== t.id)
+                        if (ids.includes(t.id) || ids.length >= count) return ids
+                        return [...ids, t.id]
+                      })
                     }
                   />
                   <Crest team={t} size={33} />
@@ -650,15 +728,24 @@ export default function CompetitionForm({
                         : `${t.kind === 'national' ? 'Seleção' : 'Clube'} · ${t.country || 'Brasil'} · GER ${t.rating}`}
                     </small>
                   </span>
-                  {selected.includes(t.id) && <Check size={15} />}
+                  {picked && <Check size={15} />}
                 </label>
-              ))}
+                )
+              })}
             </div>
-            {!visible.length && <p className="help-text">Nenhum clube corresponde à pesquisa.</p>}
+            {!visible.length && (
+              <p className="help-text">
+                {national
+                  ? `Nenhum time de ${config.country} corresponde à pesquisa.`
+                  : 'Nenhum clube corresponde à pesquisa.'}
+              </p>
+            )}
             {invalid && <p className="warning-text">{invalid}</p>}
             <p className="help-text">
-              Filtros não removem os times selecionados. Clubes de qualquer país podem participar.
+              {national ? `Liga de ${config.country}: só times deste país aparecem aqui. ` : ''}
+              Escolha exatamente {count} times. Com a lista completa, tire um time para liberar outra vaga. Filtros não removem os times selecionados.
             </p>
+            </section>
           </div>
         }
         {error && (
@@ -666,7 +753,7 @@ export default function CompetitionForm({
             {error}
           </div>
         )}
-        <div className="modal-actions">
+        <div className="league-create-actions">
           <button type="button" className="button button-secondary" onClick={onClose}>
             Cancelar
           </button>
@@ -680,20 +767,6 @@ export default function CompetitionForm({
               <ArrowRight size={14} />
             </button>
           )}
-          <button
-            type="submit"
-            className="button button-primary"
-            disabled={busy || !!invalid || selected.length !== count}
-          >
-            <Trophy size={15} />
-            {busy
-              ? 'Salvando…'
-              : edit
-                ? 'Salvar alterações'
-                : initial
-                  ? 'Criar nova edição'
-                  : 'Criar campeonato'}
-          </button>
         </div>
       </form>
       {confirmEdit && (
@@ -715,6 +788,6 @@ export default function CompetitionForm({
           </p>
         </ConfirmDialog>
       )}
-    </Modal>
+    </div>
   )
 }

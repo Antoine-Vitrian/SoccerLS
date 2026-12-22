@@ -60,7 +60,7 @@ export default function TeamStats({ team }: { team: Team }) {
     return (
       <section className="panel">
         <Empty
-          title="Salve o time primeiro"
+          title="As estatísticas aparecem depois do cadastro"
           text="As estatísticas gerais dos atletas aparecem aqui conforme o time disputar partidas."
         />
       </section>
@@ -74,7 +74,9 @@ export default function TeamStats({ team }: { team: Team }) {
           <h2>Estatísticas gerais do elenco</h2>
           <p>
             Números acumulados em todos os campeonatos disputados por {team.name}
-            {stats ? ` (${stats.matches_played} jogo${stats.matches_played === 1 ? '' : 's'}).` : '.'}
+            {stats
+              ? ` (${stats.matches_played} jogo${stats.matches_played === 1 ? '' : 's'}).`
+              : '.'}
           </p>
         </div>
         {stats && <span className="tag">{rows.length} atletas</span>}

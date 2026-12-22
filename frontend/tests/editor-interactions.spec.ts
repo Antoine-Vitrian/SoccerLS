@@ -114,8 +114,7 @@ test('geral mostra perda fora da posição, acompanha a formação e volta ao na
   await expect(
     bench.getByRole('row').filter({ hasText: reserve.name }).locator('.position-rating'),
   ).toHaveAttribute('data-overall', String(Math.round(reserve.ability * 0.84)))
-  await page.getByRole('button', { name: 'Salvar time', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Time salvo' })).toBeVisible()
+  await expect(page.locator('.team-save-state')).toHaveText('Salvo')
   await page.reload()
   await page.getByRole('tab', { name: 'Escalação', exact: true }).click()
   await expect(rating).toHaveAttribute('data-overall', String(overall))
@@ -166,7 +165,7 @@ test('arrasta titulares, reservas e jogadores da tabela e preserva a escalação
   const keeper = await slots.nth(0).getAttribute('aria-label')
   await dragTo(page, slots.nth(1), slots.nth(0))
   await expect(slots.nth(0)).toHaveAttribute('aria-label', keeper!)
-  await expect(page.getByRole('status').filter({ hasText: 'Goleiros só podem' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Goleiros só podem' })).toBeVisible()
   await dragTo(page, slots.nth(1), page.locator('[data-lineup-bench] h2'))
   await expect(slots.nth(1)).toHaveAttribute('aria-label', /Selecionar jogador/)
   const handle = page
@@ -186,8 +185,7 @@ test('arrasta titulares, reservas e jogadores da tabela e preserva a escalação
   await page.mouse.up()
   await expect(page.locator('.lineup-drag-preview')).toHaveCount(0)
   await expect(slots.nth(1)).toHaveAttribute('aria-label', new RegExp(reserve.name))
-  await page.getByRole('button', { name: 'Salvar time', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Time salvo' })).toBeVisible()
+  await expect(page.locator('.team-save-state')).toHaveText('Salvo')
   await page.reload()
   await page.getByRole('tab', { name: 'Escalação', exact: true }).click()
   await expect(slots.nth(1)).toHaveAttribute('aria-label', new RegExp(reserve.name))

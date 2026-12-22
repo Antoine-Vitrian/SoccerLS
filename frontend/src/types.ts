@@ -226,12 +226,39 @@ export type FieldPlayer = {
   y?: number
 }
 export type BallAction = {
-  kind: 'pass' | 'carry' | 'recovery' | 'tackle' | 'goal' | 'save' | 'shot'
+  kind:
+    | 'pass'
+    | 'carry'
+    | 'recovery'
+    | 'tackle'
+    | 'goal'
+    | 'save'
+    | 'shot'
+    | 'cross'
+    | 'hold'
+    | 'rebound'
+    | 'clearance'
+    | 'parry'
+    | 'deflection'
+    | 'corner_setup'
+    | 'corner'
+    | 'free_kick'
+    | 'throw_in'
+    | 'throw_in_setup'
+    | 'goal_kick'
+    | 'goal_kick_setup'
+    | 'foul'
+    | 'offside'
+    | 'kickoff'
+    | 'center_reset'
   label: string
   team_id: number
   from_id: string | null
   to_id: string | null
   distance: number
+  to_team_id?: number
+  duration?: number
+  keeper_id?: string | null
 }
 export type Penalty = {
   stage: 'intro' | 'setup' | 'result'
@@ -255,6 +282,9 @@ export type Tracking = {
   event_type: string
   attack_direction: number
   actions?: BallAction[]
+  player_paths?: Record<string, { x: number; y: number }[]>
+  reset?: boolean
+  restart?: { kind: string; team_id: number; taker_id: string | null } | null
   penalty?: Penalty
 }
 export type TrackingFrame = { minute: number; fields: FieldPlayer[][]; tracking: Tracking }

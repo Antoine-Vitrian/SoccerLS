@@ -11,7 +11,7 @@ test('visitors can browse, register, log out and log in while mutations require 
   expect((await page.request.post('/api/matches/1/start')).status()).toBe(401)
   await page.getByRole('link', { name: 'Times e elencos', exact: true }).click()
   await expect(page.locator('.team-card')).toHaveCount(4)
-  await page.getByRole('link', { name: 'Gerenciar ligas', exact: true }).click()
+  await page.getByRole('link', { name: 'Campeonatos', exact: true }).click()
   await expect(page.locator('.management-family').first()).toBeVisible()
   await page.getByRole('button', { name: 'Criar liga', exact: true }).click()
   await expect(page).toHaveURL(/#login$/)

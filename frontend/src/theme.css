@@ -164,6 +164,108 @@ th {
   color: #b8c4b2;
   font-size: 10px;
 }
+.league-country-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 12px 10px;
+  border: 1px solid #8eaae033;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #8eaae012, transparent);
+}
+.league-country-field label {
+  gap: 8px;
+}
+.league-country-field .country-select > input {
+  min-height: 42px;
+  border-radius: 9px;
+  background: #0c1730;
+}
+.league-country-field small {
+  color: #8eabd0;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.team-save-state {
+  align-self: center;
+  color: #9bb6df;
+  font-size: 12px;
+  font-weight: 600;
+}
+.lineup-roles-panel .section-heading {
+  margin-bottom: 16px;
+}
+.lineup-roles-panel .help-text {
+  margin-top: 12px;
+}
+.league-create-page {
+  display: grid;
+  gap: 18px;
+}
+.league-create-preview {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 22px 24px;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at top right, #6d8dff22, transparent 42%),
+    linear-gradient(135deg, #15264a, #0d1730);
+}
+.league-create-preview h2 {
+  margin: 6px 0 4px;
+  font-size: 24px;
+  font-weight: 600;
+}
+.league-create-preview p {
+  color: #9bb3d8;
+  font-size: 12px;
+}
+.league-create-page .tabs {
+  margin-bottom: 0;
+}
+.league-create-form {
+  display: grid;
+  gap: 16px;
+}
+.league-create-form > [hidden] {
+  display: none !important;
+}
+.league-create-page .form-panel {
+  border-radius: 16px;
+}
+.league-create-page .tournament-presets {
+  margin-bottom: 22px;
+}
+.league-create-page .league-team-picker {
+  max-height: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.league-create-page .league-team-option {
+  border-radius: 12px;
+  padding: 14px 12px;
+  background: #101c36;
+  border-color: #8eaae02b;
+}
+.league-create-page .league-team-option.checked {
+  border-color: #8eafff;
+  background: #1a2d57;
+}
+.league-create-page .league-team-option strong {
+  font-size: 13px;
+  color: #e7f0ff;
+}
+.league-create-page .league-team-option small {
+  font-size: 11px;
+  color: #8eabd0;
+}
+.league-create-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
 .logo-upload-row {
   display: flex;
   flex-wrap: wrap;
@@ -1162,6 +1264,22 @@ th {
   }
   .tabs:has([aria-selected]) button svg {
     width: 13px;
+  }
+  .league-create-preview {
+    padding: 16px;
+    gap: 12px;
+  }
+  .league-create-preview h2 {
+    font-size: 18px;
+  }
+  .league-create-page .form-panel {
+    padding: 18px;
+  }
+  .league-create-page .league-team-picker {
+    grid-template-columns: 1fr;
+  }
+  .league-create-actions {
+    flex-wrap: wrap;
   }
   .rating-teams-grid {
     grid-template-columns: 1fr;

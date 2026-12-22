@@ -776,89 +776,133 @@ main {
   display: grid;
   gap: 21px;
 }
+.management-family {
+  border-radius: 16px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--league-color, #638cff) 16%, transparent), transparent 42%),
+    var(--panel);
+}
+.management-card,
+.management-edition {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 16px 18px;
+}
+.management-edition {
+  border-top: 1px solid #8ba5db16;
+}
+.management-card-open,
+.management-edition-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.management-card-open:hover,
+.management-card-open:focus,
+.management-edition-open:hover,
+.management-edition-open:focus {
+  background: transparent;
+}
+.management-card-open > svg,
+.management-edition-open > svg {
+  color: #8eabd8;
+  flex-shrink: 0;
+}
+.management-card-copy,
+.management-edition-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.management-card-copy strong,
+.management-edition-copy strong {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #e7f0ff;
+}
+.management-card-copy small,
+.management-edition-copy small {
+  font-size: 11px;
+  color: #8eabd0;
+  line-height: 1.5;
+}
+.management-status {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 5px 9px;
+  background: #6d8dff18;
+  color: #b7ccff;
+  font-size: 10px;
+  font-weight: 600;
+}
+.management-status.done {
+  background: #7dcea018;
+  color: #b7e4c7;
+}
 .management-family-heading {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 22px 23px;
-  background: linear-gradient(100deg, #314d8620, transparent);
+  gap: 14px;
+  padding: 18px 20px 8px;
 }
 .management-family-heading > div {
   flex: 1;
   min-width: 0;
 }
 .management-family-heading h2 {
-  font-size: 19px;
-  font-weight: 550;
-  line-height: 1.5;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 .management-family-heading p {
-  font-size: 10px;
-  margin-top: 6px;
+  font-size: 11px;
+  margin-top: 4px;
   color: #829dc6;
 }
-.management-delete-all {
-  font-size: 10px;
-  color: #c990a8;
-  gap: 7px;
-}
-.management-delete-all:hover {
-  background: #ba5b7b0d !important;
-  color: #f1a6be !important;
-}
-.management-edition {
-  display: flex;
-  align-items: center;
-  gap: 19px;
-  padding: 19px 23px;
-  border-top: 1px solid #8ba5db16;
-}
 .management-edition-number {
-  width: 46px;
-  min-width: 46px;
-  height: 44px;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   border: 1px solid #8ea8e02b;
   background: #819eff08;
-  border-radius: 6px;
+  border-radius: 10px;
   color: #bed2fb;
-  font-size: 18px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1;
 }
 .management-edition-number small {
-  font-size: 5px;
+  font-size: 6px;
   letter-spacing: 1px;
   color: #6e8abd;
   font-weight: 500;
 }
-.management-edition-copy {
-  flex: 1;
-  min-width: 0;
-}
-.management-edition-copy > strong {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.6;
-  color: #d4e3ff;
-}
-.management-edition-copy > p {
-  font-size: 10px;
-  color: #839ec7;
-  line-height: 1.8;
-  margin-top: 5px;
-}
 .management-edition-actions {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 .management-edition-actions .button {
-  font-size: 10px;
+  font-size: 11px;
   gap: 7px;
 }
 .management-edition-actions .danger {
@@ -1047,14 +1091,16 @@ main {
     font-size: 10px;
   }
   .management-family-heading {
-    padding: 20px;
+    padding: 16px 16px 6px;
   }
+  .management-card,
   .management-edition {
-    padding: 18px 20px;
-    gap: 15px;
+    padding: 14px;
+    gap: 10px;
   }
-  .management-edition-copy > strong {
-    font-size: 12px;
+  .management-card-copy strong,
+  .management-edition-copy strong {
+    font-size: 14px;
   }
   .management-edition-actions {
     gap: 7px;
@@ -1098,20 +1144,15 @@ main {
   .management-toolbar .search-input {
     width: 100%;
   }
+  .management-card,
   .management-edition {
     flex-wrap: wrap;
   }
   .management-edition-actions {
-    margin-left: 65px;
-  }
-  .management-edition-copy {
-    flex-basis: calc(100% - 70px);
+    margin-left: auto;
   }
   .management-family-heading h2 {
     font-size: 17px;
-  }
-  .management-delete-all {
-    font-size: 9px;
   }
   .full-standings .standings {
     min-width: 700px;
@@ -1622,60 +1663,49 @@ main {
     gap: 19px;
   }
   .management-family-heading {
-    padding: 21px 18px;
+    padding: 16px 14px 4px;
     gap: 12px;
-    flex-wrap: wrap;
-  }
-  .management-family-heading > .crest {
-    width: 34px !important;
-    height: 38px !important;
-  }
-  .management-family-heading > .crest-image {
-    width: 34px !important;
-    height: 34px !important;
-  }
-  .management-family-heading > div {
-    min-width: 230px;
   }
   .management-family-heading h2 {
-    font-size: 17px;
+    font-size: 16px;
   }
   .management-family-heading p {
-    font-size: 9px;
+    font-size: 10px;
   }
-  .management-delete-all {
-    margin-left: 44px;
-    font-size: 9px;
-    padding: 5px 0;
-    min-height: 25px;
-  }
+  .management-card,
   .management-edition {
-    padding: 19px 18px;
-    gap: 12px;
+    padding: 12px;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .management-card-open,
+  .management-edition-open {
+    flex-basis: 100%;
+    gap: 10px;
+  }
+  .management-status {
+    margin-left: auto;
   }
   .management-edition-number {
-    width: 38px;
-    min-width: 38px;
-    height: 41px;
-    font-size: 17px;
+    width: 36px;
+    min-width: 36px;
+    height: 38px;
+    font-size: 15px;
   }
-  .management-edition-copy {
-    flex-basis: calc(100% - 54px);
+  .management-card-copy strong,
+  .management-edition-copy strong {
+    font-size: 14px;
   }
-  .management-edition-copy > strong {
-    font-size: 12px;
-    line-height: 1.7;
-  }
-  .management-edition-copy > p {
-    font-size: 9px;
-    line-height: 1.9;
+  .management-card-copy small,
+  .management-edition-copy small {
+    font-size: 10px;
   }
   .management-edition-actions {
-    margin-left: 50px;
+    margin-left: auto;
     gap: 8px;
   }
   .management-edition-actions .button {
-    font-size: 9px;
+    font-size: 10px;
     min-height: 32px;
     padding: 7px 10px;
     gap: 6px;
@@ -1684,7 +1714,7 @@ main {
     width: 12px;
   }
   .management-edition-actions > .icon-button {
-    width: 28px;
+    width: 32px;
   }
   .confirmation-copy {
     gap: 12px;

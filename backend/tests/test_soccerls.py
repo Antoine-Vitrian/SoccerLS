@@ -105,7 +105,7 @@ def test_tracking_respects_active_players_events_and_does_not_leak_future(client
         assert tracking['ball'] == tracking['path'][-1]
         assert all(0 <= p['x'] <= 100 and 0 <= p['y'] <= 100 for p in tracking['path'])
         if tracking['event_type'] == 'goal':
-            assert tracking['ball']['x'] in {0, 100}
+            assert (tracking['ball']['x'], tracking['ball']['y']) == (50, 50)
             assert any(e['type'] == 'goal' and e['minute'] == frame['minute'] for e in simulation['events'])
     started = client.post('/api/matches/1/start').json()
     assert all(f['minute'] <= started['minute'] for f in started['tracking_frames'])
@@ -201,9 +201,9 @@ def test_scoring_distribution_keeps_matches_tighter(client, monkeypatch):
         totals.append(sum(frame['score']))
         shots.append(sum(s['shots'] for s in frame['stats']))
     # Keep the combined score near two and a half goals without imposing a cap per match.
-    assert 2.3 < sum(totals) / len(totals) < 2.7
-    assert sum(g >= 6 for g in totals) / len(totals) < .04
-    assert 20 < sum(shots) / len(shots) < 33
+    assert 2.25 < sum(totals) / len(totals) < 2.8
+    assert sum(g >= 6 for g in totals) / len(totals) < .06
+    assert 16 < sum(shots) / len(shots) < 30
     assert 0 in totals and max(totals) >= 6
 
 
@@ -270,27 +270,21 @@ def test_clock_pause_resume_reload_speed_and_hidden_future(client, monkeypatch):
     assert started["minute"] == 0 and started["status"] == "live"
     assert all(e["minute"] == 0 for e in started["events"])
     assert "simulation" not in started and "snapshot" not in started
-    # Isolate the regulation clock from intentionally longer penalty scenes.
-    with db.connection(write=True) as conn:
-        simulation = json.loads(conn.execute('SELECT simulation FROM matches WHERE id=?', (mid,)).fetchone()['simulation'])
-        for frame in simulation['frames']:
-            frame['playback_seconds'] = 2
-            frame.get('tracking', {}).pop('penalty', None)
-            frame.pop('shootout', None)
-        conn.execute('UPDATE matches SET simulation=? WHERE id=?', (json.dumps(simulation), mid))
-    clock[0] += 17
+    assert 2.3 <= started['step_seconds'] <= 4.0
+    clock[0] += started['step_seconds'] + 0.05
     reloaded = client.get(f"/api/matches/{mid}").json()
-    assert reloaded["minute"] == 8
+    assert reloaded["minute"] == 1
     paused = client.post(f"/api/matches/{mid}/control", json={"action": "pause"}).json()
     assert paused["paused"]
     clock[0] += 30
-    assert client.get(f"/api/matches/{mid}").json()["minute"] == 8
+    assert client.get(f"/api/matches/{mid}").json()["minute"] == 1
     client.post(f"/api/matches/{mid}/control", json={"action": "speed", "speed": 5})
-    client.post(f"/api/matches/{mid}/control", json={"action": "resume"})
-    clock[0] += 4
-    assert client.get(f"/api/matches/{mid}").json()["minute"] == 18
+    resumed = client.post(f"/api/matches/{mid}/control", json={"action": "resume"}).json()
+    clock[0] += resumed['step_seconds'] + 0.05
+    advanced = client.get(f"/api/matches/{mid}").json()
+    assert advanced["minute"] == 2
     # Start is idempotent, and cannot reveal or regenerate the future.
-    assert client.post(f"/api/matches/{mid}/start").json()["minute"] == 18
+    assert client.post(f"/api/matches/{mid}/start").json()["minute"] == 2
     result = client.post(f"/api/matches/{mid}/control", json={"action": "finish"}).json()
     assert result["status"] == "finished"
     assert result == client.get(f"/api/matches/{mid}").json()

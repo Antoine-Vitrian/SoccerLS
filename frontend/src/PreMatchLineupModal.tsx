@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Play } from 'lucide-react'
+import { ArrowLeftRight, Play } from 'lucide-react'
 import { Crest, Modal } from './components'
-import type { Bootstrap, Match, Slot, Team } from './types'
+import { Shirt, teamKit } from './TeamKits'
+import { ratingColor } from './TeamRatings'
+import type { Bootstrap, Match, Player, Team } from './types'
 
 type UnavailableInfo = {
   id: string
@@ -22,33 +24,6 @@ export function affectedTeamsForMatch(match: Match): Team[] {
   })
 }
 
-function buildInitialLineup(team: Team, slots: Slot[]): string[] {
-  const outIds = new Set(getUnavailable(team).map((u) => u.id))
-  const result = [...team.lineup]
-  const used = new Set(result.filter((id): id is string => !!id && !outIds.has(id)))
-  for (let i = 0; i < 11; i++) {
-    const current = result[i]
-    if (current && !outIds.has(current)) continue
-    const wantPos = slots[i]?.position || (i === 0 ? 'GOL' : 'MC')
-    const candidates = team.players
-      .filter((p) => !outIds.has(p.id) && !used.has(p.id) && (i === 0) === (p.position === 'GOL'))
-      .sort(
-        (a, b) =>
-          (b.position === wantPos ? 30 : 0) +
-          b.ability -
-          ((a.position === wantPos ? 30 : 0) + a.ability),
-      )
-    const pick = candidates[0]
-    if (pick) {
-      result[i] = pick.id
-      used.add(pick.id)
-    } else {
-      result[i] = ''
-    }
-  }
-  return result.map((id) => id || '')
-}
-
 export default function PreMatchLineupModal({
   match,
   formations,
@@ -66,88 +41,138 @@ export default function PreMatchLineupModal({
   const [lineups, setLineups] = useState<Record<string, string[]>>(() => {
     const init: Record<string, string[]> = {}
     for (const team of affected) {
-      init[String(team.id)] = buildInitialLineup(team, formations[team.formation] || [])
+      init[String(team.id)] = team.lineup.map((id) => id || '')
     }
     return init
   })
 
-  const valid = affected.every((team) => {
-    const arr = lineups[String(team.id)] || []
-    return arr.length === 11 && arr.every(Boolean) && new Set(arr).size === 11
-  })
+  const remainingIssues = affected.reduce((count, t) => {
+    const outIds = new Set(getUnavailable(t).map((u) => u.id))
+    const arr = lineups[String(t.id)] || []
+    return count + arr.filter((id) => !id || outIds.has(id)).length
+  }, 0)
+
+  const valid =
+    remainingIssues === 0 &&
+    affected.every((t) => {
+      const arr = lineups[String(t.id)] || []
+      return arr.length === 11 && arr.every(Boolean) && new Set(arr).size === 11
+    })
+
+  function pickReplacement(teamId: number, slot: number, playerId: string) {
+    setLineups((prev) => {
+      const next = [...(prev[String(teamId)] || [])]
+      next[slot] = playerId
+      return { ...prev, [String(teamId)]: next }
+    })
+  }
 
   return (
     <Modal
-      wide
-      title="Escalação antes do apito inicial"
-      subtitle="Há jogador(es) lesionado(s) ou suspenso(s) entre os titulares. Escolha quem entra em campo nesta partida."
+      title="Substituir desfalque"
+      subtitle="Selecione quem entra no lugar do titular indisponível."
       onClose={onClose}
     >
-      <div className="prematch-teams">
+      <div className="prematch-cards">
         {affected.map((team) => {
           const slots = formations[team.formation] || []
           const unavailable = getUnavailable(team)
           const outMap = new Map(unavailable.map((u) => [u.id, u]))
+          const byId = new Map(team.players.map((p) => [p.id, p]))
           const currentLineup = lineups[String(team.id)] || []
-          const availablePlayers = team.players.filter((p) => !outMap.has(p.id))
+          const usedIds = new Set(currentLineup)
+          const kit = teamKit(team)
+
+          const injuredSlots = team.lineup
+            .map((origId, slot) => ({ origId, slot, out: origId ? outMap.get(origId) : undefined }))
+            .filter(
+              (item): item is { origId: string; slot: number; out: UnavailableInfo } => !!item.out,
+            )
 
           return (
-            <div className="prematch-team" key={team.id}>
+            <div key={team.id} className="prematch-team-block">
               <div className="prematch-team-head">
-                <Crest team={team} size={28} />
-                <div>
-                  <strong>{team.name}</strong>
-                  <small>Formação {team.formation}</small>
-                </div>
+                <Crest team={team} size={20} />
+                <strong>{team.name}</strong>
               </div>
-              <div className="prematch-slots">
-                {slots.map((slot, idx) => {
-                  const origId = team.lineup[idx]
-                  const outInfo = origId ? outMap.get(origId) : undefined
-                  const selectedId = currentLineup[idx] || ''
-                  const options = availablePlayers.filter(
+              {injuredSlots.map(({ origId, slot, out }) => {
+                const injured = byId.get(origId)
+                const chosenId = currentLineup[slot]
+                const chosen: Player | undefined =
+                  chosenId && chosenId !== origId ? byId.get(chosenId) : undefined
+                const slotPos =
+                  slots[slot]?.position || injured?.position || (slot === 0 ? 'GOL' : 'MC')
+                const isGk = slot === 0
+                const reasonText = out.injury_rounds
+                  ? `Lesionado · ${out.injury_rounds} rod.`
+                  : 'Suspenso'
+
+                const candidates = team.players
+                  .filter(
                     (p) =>
-                      (idx === 0) === (p.position === 'GOL') &&
-                      (p.id === selectedId || !currentLineup.includes(p.id)),
+                      !outMap.has(p.id) &&
+                      (p.id === chosenId || !usedIds.has(p.id)) &&
+                      isGk === (p.position === 'GOL'),
                   )
-                  return (
-                    <label
-                      key={idx}
-                      className={`prematch-slot${outInfo ? ' is-replaced' : ''}`}
-                    >
-                      <span className="prematch-slot-meta">
-                        <b>{slot.position}</b>
-                        {outInfo && (
-                          <span
-                            className={`situation-badge ${outInfo.injury_rounds ? 'situation-injured' : 'situation-suspended'}`}
-                          >
-                            {outInfo.name} ·{' '}
-                            {outInfo.injury_rounds
-                              ? `Lesionado (${outInfo.injury_rounds} rod.)`
-                              : 'Suspenso'}
-                          </span>
-                        )}
-                      </span>
-                      <select
-                        aria-label={`${team.name} - ${slot.position} ${idx + 1}`}
-                        value={selectedId}
-                        onChange={(e) => {
-                          const next = [...currentLineup]
-                          next[idx] = e.target.value
-                          setLineups((prev) => ({ ...prev, [String(team.id)]: next }))
-                        }}
-                      >
-                        <option value="">Escolha um atleta…</option>
-                        {options.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            #{p.number} {p.name} ({p.position} · GER {p.ability})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                  .sort(
+                    (a, b) =>
+                      (b.position === slotPos ? 30 : 0) +
+                      b.ability -
+                      ((a.position === slotPos ? 30 : 0) + a.ability),
                   )
-                })}
-              </div>
+
+                return (
+                  <div key={`${team.id}-${slot}`} className="fifa-swap-row">
+                    <div className="fifa-player-card fifa-card-out">
+                      <div className="fifa-card-top">
+                        <div className="fifa-card-ovr">
+                          <strong style={{ color: ratingColor(injured?.ability || 70) }}>
+                            {injured?.ability ?? '—'}
+                          </strong>
+                          <span>{slotPos}</span>
+                        </div>
+                        <span className="shirt-holder">
+                          <Shirt kit={kit} />
+                          <i className="injury-dot" title={reasonText}>
+                            +
+                          </i>
+                        </span>
+                      </div>
+                      <div className="fifa-card-name" title={injured?.name || out.name}>
+                        {injured?.name || out.name}
+                      </div>
+                      <div className="fifa-card-status">{reasonText}</div>
+                    </div>
+
+                    <div className="fifa-swap-arrow" aria-hidden="true">
+                      <ArrowLeftRight size={16} />
+                    </div>
+
+                    <div className="fifa-bench-panel">
+                      <div className="fifa-bench-head">
+                        <span>{chosen ? `Entra: ${chosen.name}` : 'Escolha o substituto'}</span>
+                      </div>
+                      <div className="fifa-bench-list">
+                        {candidates.map((p) => {
+                          const active = chosenId === p.id
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              className={`fifa-bench-row${active ? ' active' : ''}`}
+                              onClick={() => pickReplacement(team.id, slot, p.id)}
+                            >
+                              <span className="fifa-bench-pos">{p.position}</span>
+                              <span className="fifa-bench-name">{p.name}</span>
+                              <strong style={{ color: ratingColor(p.ability) }}>{p.ability}</strong>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           )
         })}
@@ -163,7 +188,7 @@ export default function PreMatchLineupModal({
           onClick={() => onConfirm(lineups)}
         >
           <Play size={15} />
-          Confirmar escalação e iniciar
+          {remainingIssues > 0 ? 'Selecione o substituto' : 'Confirmar e iniciar'}
         </button>
       </div>
     </Modal>

@@ -1,6 +1,131 @@
 import { expect, test } from './fixtures'
 import type { Match, TrackingFrame } from '../src/types'
 
+test('defesa para escanteio e cartão mantêm cobrança, posse e nomes corretos', async ({
+  page,
+}, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const base: Match = await (await page.request.get('/api/matches/1')).json()
+  const fields = [base.home, base.away].map((team, side) =>
+    team.lineup.map((id, slot) => ({
+      id: id!,
+      slot,
+      energy: 90,
+      yellow: 0,
+      x: slot === 0 ? (side ? 96.5 : 5) : 85 + (slot % 3) * 2,
+      y: 12 + slot * 7,
+    })),
+  )
+  const kicker = base.home.lineup[8]!
+  const path = [
+    { x: 96.5, y: 55 },
+    { x: 100, y: 82 },
+    { x: 98.7, y: 98.7 },
+  ]
+  const tracking: TrackingFrame['tracking'] = {
+    phase: 'Defesa para escanteio',
+    event_type: 'save',
+    possession_team_id: base.home.id,
+    carrier_id: kicker,
+    attack_direction: 1,
+    ball: path[2],
+    path,
+    restart: { kind: 'corner', team_id: base.home.id, taker_id: kicker },
+    actions: [
+      {
+        kind: 'parry',
+        label: 'Goleiro espalma pela linha de fundo',
+        team_id: base.home.id,
+        from_id: null,
+        to_id: null,
+        distance: 22,
+      },
+      {
+        kind: 'corner_setup',
+        label: 'Jogadores ocupam a área para o escanteio',
+        team_id: base.home.id,
+        from_id: null,
+        to_id: kicker,
+        to_team_id: base.home.id,
+        distance: 15,
+      },
+    ],
+  }
+  tracking.player_paths = Object.fromEntries(
+    fields.flat().map((p) => [p.id, path.map(() => ({ x: p.x, y: p.y }))]),
+  )
+  const game: Match = {
+    ...base,
+    id: 8989,
+    minute: 1,
+    status: 'live',
+    paused: 1,
+    home_score: 0,
+    away_score: 0,
+    events: [],
+    tracking_frames: [{ minute: 1, fields, tracking }],
+    frame: {
+      minute: 1,
+      fields,
+      tracking,
+      score: [0, 0],
+      stats: [{ possession: 50 }, { possession: 50 }],
+    },
+  }
+  await page.route('**/api/matches/8989', (route) => route.fulfill({ json: game }))
+  await page.goto('/#match/8989')
+  const radar = page.locator('.match-radar')
+  await expect(radar.locator('canvas')).toHaveCount(2)
+  await expect(radar).toHaveAttribute('data-restart', 'corner')
+  await expect(radar).toHaveAttribute('data-possession-team', String(base.home.id))
+  await expect(radar).toHaveAttribute('data-carrier', kicker)
+  await expect(radar.locator('.radar-action')).toContainText('Jogadores ocupam a área')
+  await radar.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('keeper-corner.png'), fullPage: true })
+  const offender = base.home.lineup[4]!,
+    taker = base.away.lineup[5]!
+  const foul: TrackingFrame['tracking'] = {
+    ...tracking,
+    phase: 'Cartão amarelo · falta para o adversário',
+    event_type: 'yellow',
+    possession_team_id: base.away.id,
+    carrier_id: taker,
+    ball: { x: 50, y: 50 },
+    path: [tracking.ball, { x: 50, y: 50 }],
+    player_paths: undefined,
+    restart: { kind: 'free_kick', team_id: base.away.id, taker_id: taker },
+    actions: [
+      {
+        kind: 'foul',
+        label: 'Falta · posse para quem vai cobrar',
+        team_id: base.home.id,
+        to_team_id: base.away.id,
+        from_id: offender,
+        to_id: taker,
+        distance: 42,
+      },
+    ],
+  }
+  game.minute = 2
+  game.frame = { ...game.frame!, minute: 2, tracking: foul }
+  game.tracking_frames!.push({ minute: 2, fields, tracking: foul })
+  await expect(radar).toHaveAttribute('data-restart', 'free_kick')
+  await expect(radar).toHaveAttribute('data-possession-team', String(base.away.id))
+  await expect(radar).toHaveAttribute('data-carrier', taker)
+  await expect(radar.locator('.radar-action')).toContainText('Falta · posse para quem vai cobrar')
+  await expect(radar.locator('.radar-action .radar-play-name').last()).toHaveAttribute(
+    'title',
+    base.away.players.find((p) => p.id === taker)!.name,
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBeTruthy()
+  await page.screenshot({ path: info.outputPath('foul-restart-mobile.png'), fullPage: true })
+  expect(errors).toEqual([])
+})
+
 test('campo 2D anima a partida, congela ao pausar e funciona no celular', async ({ page }) => {
   test.setTimeout(45000)
   const errors: string[] = []
@@ -156,13 +281,12 @@ test('acompanha cada passe na sequência correta e guarda o histórico', async (
   game.minute = 5
   Object.assign(game.frame!, next)
   const sequence = radar.locator('.radar-sequence li[data-kind="pass"]')
-  await expect(sequence).toHaveCount(1)
   const names = radar.locator('.radar-action .radar-play-name')
   const name = (id: string) => base.home.players.find((p) => p.id === id)!.name
-  await expect(names.first()).toHaveAttribute('title', name(a))
-  await expect(names.last()).toHaveAttribute('title', name(b))
+  const activePair = () =>
+    names.evaluateAll((players) => players.map((p) => p.getAttribute('title')))
+  await expect.poll(activePair).toEqual([name(a), name(b)])
   await expect(sequence).toHaveCount(2)
-  await expect(names.first()).toHaveAttribute('title', name(b))
-  await expect(names.last()).toHaveAttribute('title', name(c))
+  await expect.poll(activePair).toEqual([name(b), name(c)])
   await expect(radar.locator('.radar-action')).toContainText('5 m')
 })

@@ -203,49 +203,166 @@
   border-color: #b8912f;
   color: #ffd166;
 }
-.prematch-teams {
+.prematch-cards {
   display: grid;
-  gap: 20px;
-  max-height: 62dvh;
+  gap: 14px;
+  max-height: 60dvh;
   overflow: auto;
   padding-right: 4px;
 }
-.prematch-team {
+.prematch-team-block {
   display: grid;
-  gap: 12px;
+  gap: 10px;
 }
 .prematch-team-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  font-size: 13px;
 }
-.prematch-team-head small {
-  display: block;
-  color: #8ca5d4;
-}
-.prematch-slots {
+.fifa-swap-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 10px;
+  grid-template-columns: 152px 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
 }
-.prematch-slot {
-  display: grid;
-  gap: 6px;
-  padding: 10px;
-  border-radius: 8px;
-  border: 1px solid #789ae31f;
-  background: #101c36;
+.fifa-player-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, #16233d 0%, #0d1629 100%);
+  border: 1px solid #789ae32e;
+  box-shadow: inset 0 1px 0 #ffffff12;
 }
-.prematch-slot.is-replaced {
-  border-color: #b8414f88;
-  background: #2b1522;
-}
-.prematch-slot-meta {
+.fifa-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+}
+.fifa-card-ovr {
+  display: grid;
+  line-height: 1;
+  gap: 3px;
+}
+.fifa-card-ovr strong {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.fifa-card-ovr span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #9bb3de;
+}
+.fifa-card-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #edf4ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fifa-card-status {
+  font-size: 10px;
+  font-weight: 600;
+  color: #fda4af;
+}
+.fifa-swap-arrow {
+  display: grid;
+  place-items: center;
+  color: #6b84b8;
+}
+.fifa-bench-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #0d1730;
+  border: 1px solid #789ae322;
+  border-radius: 10px;
+  padding: 10px;
+  min-width: 0;
+}
+.fifa-bench-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: #8ca5d4;
+}
+.fifa-bench-list {
+  display: grid;
+  gap: 4px;
+  max-height: 148px;
+  overflow: auto;
+}
+.fifa-bench-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: #132140;
+  color: #e4eeff;
+  font-size: 12px;
+  cursor: pointer;
+}
+.fifa-bench-row:hover {
+  border-color: #839eff66;
+  background: #1b2f59;
+}
+.fifa-bench-row.active {
+  border-color: #4ade80;
+  background: #14362a;
+}
+.fifa-bench-pos {
+  font-size: 10px;
+  font-weight: 700;
+  color: #8ca5d4;
+  min-width: 28px;
+}
+.fifa-bench-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 600px) {
+  .fifa-swap-row {
+    grid-template-columns: 1fr;
+  }
+  .fifa-swap-arrow {
+    display: none;
+  }
+}
+.pitch-player-unavailable {
+  background: #e11d4833 !important;
+  border-radius: 8px;
+  outline: 1.5px solid #fb7185 !important;
+}
+.injury-dot {
+  position: absolute;
+  z-index: 4;
+  right: -5px;
+  top: -3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #e11d48;
+  color: #ffffff;
+  border: 1.5px solid #fff1f2;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px #00000080;
 }
 .star-rating {
   display: inline-flex;

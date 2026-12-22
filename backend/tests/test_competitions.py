@@ -139,6 +139,16 @@ def test_competition_validation(client, changes):
     assert response.status_code == 422
 
 
+def test_national_league_accepts_only_teams_from_its_country(client):
+    team = next(item for item in client.get("/api/bootstrap").json()["teams"] if item["id"] == 1)
+    assert client.put("/api/teams/1", json={**team, "country": "Argentina"}).status_code == 200
+    blocked = client.post("/api/leagues", json={"name": "Liga nacional", "team_ids": [1, 2], "scope": "Nacional", "country": "Brasil"})
+    assert blocked.status_code == 422
+    allowed = client.post("/api/leagues", json={"name": "Copa aberta", "team_ids": [1, 2], "scope": "Internacional", "country": "Brasil"})
+    assert allowed.status_code == 201, allowed.text
+    assert client.put("/api/teams/1", json=team).status_code == 200
+
+
 def test_settings_keep_standard_colors_and_protect_rules(client):
     league = create(client)
     response = client.put(f'/api/leagues/{league["id"]}',json={**league,"primary_color":"#ff4466"})

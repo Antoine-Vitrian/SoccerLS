@@ -53,6 +53,7 @@ def eligible_team(team, banned):
 def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, neutral=False, resume=None):
     rules = rules or {}
     rng = random.Random(seed)
+    detail_rng = random.Random(f'incidents:{seed}')
     teams = [home, away]
     rosters = [{p["id"]: p for p in t["players"]} for t in teams]
     fields = [[{"id": pid, "slot": slot, "entered": 0} for slot, pid in enumerate(t["lineup"])] for t in teams]
@@ -68,10 +69,32 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
     duration = resume['regular_duration'] if resume else rng.randint(93, 97)
     start_minute = resume['minute'] if resume else 0
     energy_bases = [{}, {}]
+    # After a shot the opposition must travel back up the pitch. An attacking
+    # corner can create another chance immediately at the same end.
+    next_chance = [5, 5]
+    last_foul = -4
+    # Walk back, hold the shape, then kick off. Open play waits until that is done.
+    restart_after = 0
+
+    def allow_next_attack(minute, side, outcome):
+        own_build = 4 if teams[side].get('attack_strategy') == 'Posse de bola' else 3
+        direct = teams[1-side].get('attack_strategy') in {'Bolas longas', 'Contra-ataque'}
+        next_chance[side] = minute + (1 if outcome == 'corner' else own_build)
+        next_chance[1-side] = minute + (5 if outcome == 'goal' else 3 if direct else 4)
+
     if resume:
         frames = copy.deepcopy(resume['frames'])
         events = copy.deepcopy(resume['events'])
         current = frames[-1]
+        for event in events:
+            if event['type'] in {'goal','save','shot','corner','penalty_miss'}:
+                if start_minute >= 46 and event['minute'] < 46:
+                    continue
+                allow_next_attack(event['minute'], int(event['team_id'] == away['id']), event['type'])
+        if start_minute >= 46:
+            next_chance = [max(48, value) for value in next_chance]
+        last_goal = max((event['minute'] for event in events if event['type'] == 'goal'), default=-9)
+        restart_after = last_goal + 4
         fields = [[{'id': p['id'], 'slot': p['slot'], 'entered': start_minute} for p in field] for field in current['fields']]
         energy_bases = [{p['id']: p['energy'] / 100 for p in field} for field in current['fields']]
         score = list(current['score'])
@@ -121,7 +144,14 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
             total += p["ability"] * weights[pos] * suitability(p["position"], pos) * energy(side, entry, minute)
             captain |= p["captain"]
         tactic = power_modifier(teams[side], teams[1 - side], kind)
-        return max(3., total / denominator * tactic * (1.025 if captain else 1))
+        strength = total / denominator * tactic * (1.025 if captain else 1)
+        # A sending-off already removes one player's contribution. The side with
+        # eleven also gets the extra space, so its chance of winning rises.
+        gap = len(fields[side]) - len(fields[1 - side])
+        if gap:
+            edge = {'attack': .12, 'defense': .10, 'midfield': .08}.get(kind, .08)
+            strength *= max(.70, min(1.32, 1 + edge * gap))
+        return max(3., strength)
 
     def choose(side, minute, attacking=False, exclude=None):
         candidates = [e for e in fields[side] if e["id"] != exclude and e["slot"] != 0]
@@ -163,50 +193,80 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
     if not resume: emit(0, "kickoff", text="Bola rolando! Começa a partida.")
     for minute in range(start_minute + 1 if resume else 0, duration + 1):
         if minute:
+            if minute == 46:
+                next_chance = [48, 48]
             midfield = [power(s, "midfield", minute) for s in range(2)]
             possession = max(.28, min(.72, .5 + math.tanh((midfield[0] - midfield[1] + (0 if neutral else 3)) / 38) * .22))
             possession_ticks[0] += possession
             possession_ticks[1] += 1 - possession
             stats[0]["possession"] = round(possession_ticks[0] / minute * 100)
             stats[1]["possession"] = 100 - stats[0]["possession"]
-            for side in range(2):
+            # Only one side can take the shot in a tick. Alternate first look
+            # so the iteration order doesn't add an unintended home advantage.
+            settling = minute < restart_after
+            for side in (minute % 2, 1 - minute % 2):
                 other = 1 - side
                 share = possession if side == 0 else 1 - possession
                 ratio = max(.35, min(2.3, (power(side, "attack", minute) + 20) / (power(other, "defense", minute) + 20)))
                 home_bonus = 1.09 if side == 0 and not neutral else 1.
                 mentality, attack, defense = profiles(teams[side])
                 opponent_defense = profiles(teams[other])[2]
-                shot_rate = .27 * share * ratio ** .6 * home_bonus * mentality['tempo'] * attack['tempo']
-                if rng.random() < shot_rate:
+                shot_rate = .60 * share * ratio ** .6 * home_bonus * mentality['tempo'] * attack['tempo']
+                shot_rate *= max(.78, min(1.24, 1 + .10 * (len(fields[side]) - len(fields[other]))))
+                shot_due = rng.random() < shot_rate
+                if shot_due and minute >= next_chance[side] and not settling:
                     shooter = choose(side, minute, attacking=True)
                     if shooter:
-                        # Calibrated for about 2.5 total goals per match, including penalties.
-                        xg = min(.66, max(.02, rng.betavariate(2, 10) * .52 * ratio ** .3 * attack['quality'] * opponent_defense['opponent_quality']))
+                        # Keep the match near two and a half goals without forcing a ceiling.
+                        xg = min(.58, max(.02, rng.betavariate(2, 11) * .61 * ratio ** .3 * attack['quality'] * opponent_defense['opponent_quality']))
                         stats[side]["shots"] += 1
                         stats[side]["xg"] += xg
                         goalkeeper = next((rosters[other][e["id"]]["ability"] for e in fields[other] if e["slot"] == 0), 12)
                         finishing = .55 + shooter["ability"] / 180
-                        probability = min(.85, xg * finishing * (1.35 - goalkeeper / 200))
+                        probability = min(.76, xg * finishing * (1.26 - goalkeeper / 220))
                         shot_roll = rng.random()
                         if shot_roll < probability:
                             score[side] += 1
                             stats[side]["on_target"] += 1
                             assist = choose(side, minute, attacking=True, exclude=shooter["id"]) if rng.random() < .74 else None
                             emit(minute, "goal", side, shooter, assist_id=assist["id"] if assist else None, assist_name=assist["name"] if assist else None, xg=round(xg, 3), text=f'GOOOL! {shooter["name"]} balança a rede!' + (f' Passe de {assist["name"]}.' if assist else ''))
+                            restart_after = minute + 4
                         elif shot_roll < .37 + probability:
                             stats[side]["on_target"] += 1
                             stats[other]["saves"] += 1
-                            emit(minute, "save", side, shooter, keeper_id=next((e["id"] for e in fields[other] if e["slot"] == 0), None), text=f'{shooter["name"]} finaliza e o goleiro faz a defesa!')
+                            outcome = detail_rng.choices(['held', 'corner', 'rebound'], weights=[.5, .35, .15])[0]
+                            keeper_id = next((e['id'] for e in fields[other] if e['slot'] == 0), None)
+                            keeper_name = rosters[other][keeper_id]['name'] if keeper_id else 'O goleiro'
+                            emit(minute, "save", side, shooter, keeper_id=keeper_id, save_outcome=outcome,
+                                 text=f'{shooter["name"]} finaliza! {keeper_name} ' + {'held':'faz a defesa e fica com a bola.', 'corner':'se estica e espalma para escanteio!', 'rebound':'defende e solta o rebote na área!'}[outcome])
+                            if outcome == 'corner':
+                                stats[side]['corners'] += 1
+                                emit(minute, 'corner', side, keeper_id=keeper_id, caused_by='save', text='Escanteio após a defesa do goleiro. Os jogadores sobem para a área.')
                         else:
                             emit(minute, "shot", side, shooter, text=f'{shooter["name"]} arrisca, mas a bola não entra.')
                             if rng.random() < .3:
                                 stats[side]["corners"] += 1
-                                emit(minute, "corner", side, text="A defesa desvia. Escanteio!")
-                if rng.random() < .0019:
+                                events[-1]['blocked'] = True
+                                events[-1]['text'] = f'{shooter["name"]} chuta e a defesa bloqueia a finalização!'
+                                emit(minute, "corner", side, caused_by='block', text="A defesa desvia pela linha de fundo. Escanteio, com os atacantes na área!")
+                        allow_next_attack(minute, side, events[-1]['type'])
+                penalty_due = rng.random() < .0034
+                if penalty_due and minute >= next_chance[side] and not settling:
                     active = {e["id"] for e in fields[side]}
                     takers = sorted([p for p in rosters[side].values() if p["id"] in active and p["penalty_order"]], key=lambda p: p["penalty_order"])
                     taker = takers[0] if takers else choose(side, minute, attacking=True)
                     if taker:
+                        # A penalty only exists after a foul on the player in possession, inside the area.
+                        defenders = [e for e in fields[other] if e["slot"] != 0]
+                        offender = rosters[other][detail_rng.choice(defenders)["id"]] if defenders else None
+                        if offender:
+                            sign = 1 if (side == 0) == (minute <= 45) else -1
+                            depth = detail_rng.uniform(85.5, 94)
+                            spot = {'x': round(depth if sign == 1 else 100 - depth, 2),
+                                    'y': round(detail_rng.uniform(30, 70), 2)}
+                            stats[other]["fouls"] += 1
+                            emit(minute, 'foul', other, offender, restart_team_id=teams[side]['id'], spot=spot, in_box=True,
+                                 text=f'Falta de {offender["name"]} dentro da área. Pênalti para {teams[side]["short_name"]}.')
                         emit(minute, "penalty", side, taker, text=f'Pênalti! {taker["name"]} vai para a cobrança.')
                         stats[side]["shots"] += 1
                         stats[side]["xg"] += .76
@@ -214,16 +274,49 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
                             score[side] += 1
                             stats[side]["on_target"] += 1
                             emit(minute, "goal", side, taker, penalty=True, xg=.76, text=f'GOOOL de pênalti! {taker["name"]} converte!')
+                            restart_after = minute + 4
                         else:
                             emit(minute, "penalty_miss", side, taker, text=f'{taker["name"]} desperdiça o pênalti!')
-                if rng.random() < defense['recovery']:
+                        allow_next_attack(minute, side, events[-1]['type'])
+                recovery_due = rng.random() < defense['recovery']
+                if recovery_due and not settling:
                     defender = choose(side, minute)
                     if defender:
                         emit(minute, "tackle", side, defender, text=f'{defender["name"]} faz o desarme e recupera a bola.')
                 foul_rate = defense['fouls']
-                if rng.random() < foul_rate:
+                foul_roll = rng.random()
+                # Keep the random stream stable, but leave a couple of minutes of play
+                # between whistles so an attack can actually develop.
+                if foul_roll < foul_rate and minute >= last_foul + 3 and not settling:
+                    last_foul = minute
                     stats[side]["fouls"] += 1
                     offender = choose(side, minute)
+                    if offender:
+                        # The foul spot decides the restart: inside the box it is a penalty.
+                        sign = 1 if (other == 0) == (minute <= 45) else -1
+                        in_box = detail_rng.random() < .04
+                        depth = detail_rng.uniform(85.5, 94) if in_box else detail_rng.uniform(24, 78)
+                        spot = {'x': round(depth if sign == 1 else 100 - depth, 2),
+                                'y': round(detail_rng.uniform(30, 70) if in_box else detail_rng.uniform(16, 84), 2)}
+                        emit(minute, 'foul', side, offender, restart_team_id=teams[other]['id'], spot=spot, in_box=in_box,
+                             text=(f'Falta de {offender["name"]} dentro da área. Pênalti para {teams[other]["short_name"]}.'
+                                   if in_box else f'Falta de {offender["name"]}. Cobrança para {teams[other]["short_name"]}.'))
+                        if in_box:
+                            active_ids = {e["id"] for e in fields[other]}
+                            takers = sorted([p for p in rosters[other].values() if p["id"] in active_ids and p["penalty_order"]], key=lambda p: p["penalty_order"])
+                            taker = takers[0] if takers else choose(other, minute, attacking=True)
+                            if taker:
+                                emit(minute, "penalty", other, taker, text=f'Pênalti! {taker["name"]} vai para a cobrança.')
+                                stats[other]["shots"] += 1
+                                stats[other]["xg"] += .76
+                                if rng.random() < .59 + taker["ability"] * .002:
+                                    score[other] += 1
+                                    stats[other]["on_target"] += 1
+                                    emit(minute, "goal", other, taker, penalty=True, xg=.76, text=f'GOOOL de pênalti! {taker["name"]} converte!')
+                                    restart_after = minute + 4
+                                else:
+                                    emit(minute, "penalty_miss", other, taker, text=f'{taker["name"]} desperdiça o pênalti!')
+                                allow_next_attack(minute, other, events[-1]['type'])
                     if offender and rng.random() < .2:
                         pid = offender["id"]
                         direct_red = rng.random() < .035
@@ -255,6 +348,30 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
                     emit(minute, "abandoned", text="Partida encerrada: uma equipe ficou com menos de sete atletas. Aplicado resultado administrativo.")
                     duration = minute
                     break
+            quiet = not settling and not any(e['minute'] == minute and e['type'] in {'goal','save','shot','foul','penalty','corner','red','yellow','injury'} for e in events[-12:])
+            # A restart already occupies the next minutes, so a new lateral or impediment waits.
+            settling_restart = any(e['minute'] >= minute - 2 and e['type'] in {'goal','save','shot','foul','corner','penalty','throw_in','offside'} for e in events[-16:])
+            if quiet and not settling_restart and minute not in {1, 46}:
+                roll = detail_rng.random()
+                if roll < .08:
+                    side = detail_rng.randrange(2)
+                    available = [p for p in fields[side] if p['slot'] != 0]
+                    if available:
+                        emit(minute, 'throw_in', side, text='Bola pela linha lateral. O jogador mais próximo faz a reposição.')
+                elif roll < .16:
+                    side = detail_rng.randrange(2)
+                    formation = FORMATIONS[teams[side]['formation']]
+                    forwards = [rosters[side][p['id']] for p in fields[side]
+                                if formation[p['slot']]['position'] in {'ATA', 'PE', 'PD', 'MEI'}]
+                    available = forwards or [rosters[side][p['id']] for p in fields[side] if p['slot'] != 0]
+                    if available:
+                        attacker = detail_rng.choice(available)
+                        sign = 1 if (side == 0) == (minute <= 45) else -1
+                        depth = detail_rng.uniform(70, 88)
+                        spot = {'x': round(depth if sign == 1 else 100 - depth, 2),
+                                'y': round(detail_rng.uniform(28, 72), 2)}
+                        emit(minute, 'offside', side, attacker, restart_team_id=teams[1-side]['id'], spot=spot,
+                             text=f'Impedimento de {attacker["name"]}. A defesa volta a marcar e cobra o tiro livre.')
             if minute == 45:
                 emit(minute, "halftime", text="Intervalo. As equipes voltam para o segundo tempo.")
             if minute == 90 and duration > 90:

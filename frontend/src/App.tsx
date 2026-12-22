@@ -79,8 +79,7 @@ export default function App() {
     () => Number(localStorage.getItem('soccerls-league')) || null,
   )
   const [league, setLeague] = useState<League | null>(null)
-  const [newLeague, setNewLeague] = useState(false)
-  const [formMode, setFormMode] = useState<'new' | 'edition'>('new')
+  const [creatingTeamId, setCreatingTeamId] = useState<number | null>(null)
   const [help, setHelp] = useState(false)
   const [menu, setMenu] = useState(false)
   const [error, setError] = useState('')
@@ -138,20 +137,21 @@ export default function App() {
 
   async function saved(team: Team) {
     await load()
-    go(`teams/${team.id}`)
+    if (window.location.hash === '#teams/new') {
+      setCreatingTeamId(team.id)
+      go(`teams/${team.id}`)
+    }
   }
   async function created(l: League) {
     await load()
     setLeagueId(l.id)
     setLeague(l)
-    setNewLeague(false)
     go('dashboard')
     notify(
-      formMode === 'edition'
+      path.includes('/edition')
         ? `${l.edition}ª edição criada. O histórico anterior foi preservado.`
         : 'Liga criada. O calendário já está pronto para o apito inicial.',
     )
-    setFormMode('new')
   }
   const openMatch = (id: number) => {
     localStorage.setItem('soccerls-watched-match', String(id))
@@ -168,17 +168,29 @@ export default function App() {
   const segments = path.split('/')
   const page = segments[0]
   const selectedTeam = segments[1]
-  const selectedLeagueParam = page === 'manage' && segments[1] ? Number(segments[1]) : null
+  const creatingLeague = page === 'manage' && segments[1] === 'new'
+  const creatingEdition =
+    page === 'manage' && !!segments[1] && /^\d+$/.test(segments[1]) && segments[2] === 'edition'
+  const selectedLeagueParam =
+    page === 'manage' && segments[1] && /^\d+$/.test(segments[1]) ? Number(segments[1]) : null
   const manageTab = (
     ['table', 'calendar', 'stats', 'players'].includes(segments[2]) ? segments[2] : 'table'
   ) as 'table' | 'calendar' | 'stats' | 'players'
   const currentNav = navigation.find((n) => n.id === page)
   useEffect(() => {
-    if (selectedLeagueParam && selectedLeagueParam !== leagueId) {
+    if (selectedLeagueParam) {
       setLeagueId(selectedLeagueParam)
       setLeague(null)
     }
-  }, [selectedLeagueParam, leagueId])
+  }, [selectedLeagueParam])
+  useEffect(() => {
+    if (
+      page !== 'teams' ||
+      (selectedTeam && selectedTeam !== 'new' && selectedTeam !== String(creatingTeamId))
+    ) {
+      setCreatingTeamId(null)
+    }
+  }, [page, selectedTeam, creatingTeamId])
   useEffect(() => {
     applyTheme()
   }, [])
@@ -241,7 +253,7 @@ export default function App() {
               <br />é você quem escreve.
             </strong>
             <p>Monte a liga. Escale os craques. Viva cada minuto.</p>
-            <button onClick={() => requireLogin(() => setNewLeague(true))}>
+            <button onClick={() => requireLogin(() => go('manage/new'))}>
               Criar uma liga
               <ArrowUpRight size={16} />
             </button>
@@ -367,7 +379,7 @@ export default function App() {
                   <button
                     className="button button-primary"
                     onClick={() =>
-                      requireLogin(() => (page === 'teams' ? go('teams/new') : setNewLeague(true)))
+                      requireLogin(() => (page === 'teams' ? go('teams/new') : go('manage/new')))
                     }
                   >
                     <Plus size={16} />
@@ -445,10 +457,7 @@ export default function App() {
                       <button
                         className="button button-secondary button-small"
                         onClick={() =>
-                          requireLogin(() => {
-                            setFormMode('edition')
-                            setNewLeague(true)
-                          })
+                          requireLogin(() => go(`manage/${league.id}/edition`))
                         }
                       >
                         <Plus size={13} />
@@ -461,7 +470,47 @@ export default function App() {
               {page === 'login' ? (
                 <LoginPage />
               ) : page === 'manage' ? (
-                selectedLeagueParam ? (
+                creatingLeague || creatingEdition ? (
+                  !user ? (
+                    <section className="panel">
+                      <Empty
+                        title="Entre para criar uma liga"
+                        text="Você pode consultar os clubes e campeonatos como visitante."
+                      >
+                        <button
+                          className="button button-primary"
+                          onClick={() => requireLogin(() => {})}
+                        >
+                          Entrar na minha conta
+                        </button>
+                      </Empty>
+                    </section>
+                  ) : creatingEdition && (!league || league.id !== selectedLeagueParam) ? (
+                    <section className="panel loading">
+                      <span className="spinner" />
+                      <p>Carregando dados do campeonato…</p>
+                    </section>
+                  ) : (
+                    <CompetitionForm
+                      key={creatingEdition ? `edition-${league?.id}` : 'new-league'}
+                      teams={data.teams}
+                      initial={
+                        creatingEdition && league
+                          ? {
+                              ...league,
+                              edition: Math.max(
+                                ...(data.leagues
+                                  .filter((l) => l.competition_id === league.competition_id)
+                                  .map((l) => l.edition) || [league.edition]),
+                              ),
+                            }
+                          : undefined
+                      }
+                      onClose={() => go(creatingEdition && league ? 'dashboard' : 'manage')}
+                      onCreated={created}
+                    />
+                  )
+                ) : selectedLeagueParam ? (
                   !league || league.id !== selectedLeagueParam ? (
                     <section className="panel loading">
                       <span className="spinner" />
@@ -538,7 +587,7 @@ export default function App() {
                       go(`manage/${id}/table`)
                     }}
                     notify={notify}
-                    onNew={() => requireLogin(() => setNewLeague(true))}
+                    onNew={() => requireLogin(() => go('manage/new'))}
                   />
                 )
               ) : page === 'teams' ? (
@@ -559,7 +608,12 @@ export default function App() {
                     </section>
                   ) : selectedTeam === 'new' || data.teams.some((t) => t.id === +selectedTeam) ? (
                     <TeamEditor
-                      key={selectedTeam}
+                      key={
+                        selectedTeam === 'new' ||
+                        (creatingTeamId !== null && selectedTeam === String(creatingTeamId))
+                          ? 'creating-team'
+                          : selectedTeam
+                      }
                       initial={data.teams.find((t) => t.id === +selectedTeam)}
                       data={data}
                       onSaved={saved}
@@ -614,7 +668,7 @@ export default function App() {
                     >
                       <button
                         className="button button-primary"
-                        onClick={() => requireLogin(() => setNewLeague(true))}
+                        onClick={() => requireLogin(() => go('manage/new'))}
                       >
                         Criar liga
                       </button>
@@ -634,7 +688,7 @@ export default function App() {
                   league={league}
                   teams={data.teams}
                   onOpen={openMatch}
-                  onNew={() => requireLogin(() => setNewLeague(true))}
+                  onNew={() => requireLogin(() => go('manage/new'))}
                 />
               )}
             </>
@@ -653,28 +707,6 @@ export default function App() {
         scoreOffscreen={scoreOffscreen}
         onOpen={openMatch}
       />
-      {newLeague && data && (
-        <CompetitionForm
-          teams={data.teams}
-          initial={
-            formMode === 'edition' && league
-              ? {
-                  ...league,
-                  edition: Math.max(
-                    ...(data?.leagues
-                      .filter((l) => l.competition_id === league.competition_id)
-                      .map((l) => l.edition) || [league.edition]),
-                  ),
-                }
-              : undefined
-          }
-          onClose={() => {
-            setNewLeague(false)
-            setFormMode('new')
-          }}
-          onCreated={created}
-        />
-      )}
       {help && (
         <Modal
           title="Do primeiro escudo à taça."
@@ -686,12 +718,12 @@ export default function App() {
               [
                 '01',
                 'Monte seus times',
-                'Cadastre até 50 atletas por clube. Defina habilidade, posição, capitão e até três cobradores de pênaltis.',
+                'Cadastre até 50 atletas por clube. Defina habilidade e posição de cada um.',
               ],
               [
                 '02',
                 'Leve a ideia para o campo',
-                'Escolha a formação e clique nas posições para escalar 11 titulares. Salve o time antes de iniciar a liga.',
+                'Escolha a formação, escale 11 titulares e defina o capitão e os cobradores de pênalti entre eles. As alterações do time salvam sozinhas.',
               ],
               [
                 '03',
@@ -701,7 +733,7 @@ export default function App() {
               [
                 '04',
                 'Viva cada minuto',
-                'Abra o próximo jogo e simule. Na velocidade 1×, um minuto passa a cada segundo. Você pode pausar ou acelerar.',
+                'Abra o próximo jogo e simule. Na velocidade 1×, um minuto passa perto de 3 segundos. Você pode pausar ou acelerar.',
               ],
             ].map(([n, t, p]) => (
               <div key={n}>

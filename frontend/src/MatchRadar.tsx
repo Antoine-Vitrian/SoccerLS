@@ -6,12 +6,19 @@ import { matchMinute } from './MatchSymbols'
 import './radar.css'
 import PenaltyScene from './PenaltyScene'
 
+const placement = (action: BallAction) =>
+  ['goal_kick_setup', 'corner_setup', 'throw_in_setup'].includes(action.kind)
+
 function PlayNames({ action, teams }: { action: BallAction; teams: Team[] }) {
   const side = action.team_id === teams[0].id ? 0 : 1
   const from = teams[side].players.find((p) => p.id === action.from_id)
-  const to = teams[action.kind === 'save' ? 1 - side : side].players.find(
-    (p) => p.id === action.to_id,
-  )
+  const targetSide =
+    action.to_team_id !== undefined
+      ? Number(action.to_team_id === teams[1].id)
+      : action.kind === 'save'
+        ? 1 - side
+        : side
+  const to = teams[targetSide].players.find((p) => p.id === action.to_id)
   const player = (p: Player) => (
     <span className="radar-play-name" title={p.name}>
       <b>{p.number}</b> {p.name.split(' ').at(-1)}
@@ -68,8 +75,33 @@ export default function MatchRadar({
       (p) => p.minute < cursor.minute || (p.minute === cursor.minute && p.index <= cursor.segment),
     )
     .reverse()
-  const current = plays[0]?.minute === cursor.minute && !tracking.penalty ? plays[0].action : null
-  const activeTeam = current?.team_id ?? tracking.possession_team_id
+  const shown = frames.find((frame) => frame.minute === cursor.minute) || snapshot
+  const goalIndex = shown.tracking.actions?.findIndex((action) => action.kind === 'goal') ?? -1
+  const goalAction = goalIndex >= 0 ? shown.tracking.actions?.[goalIndex] : null
+  const celebrate = Boolean(goalAction && cursor.minute === shown.minute && cursor.segment >= goalIndex && !shown.tracking.penalty)
+  const scorerTeam = goalAction ? teams.find((team) => team.id === goalAction.team_id) : null
+  const scorer = scorerTeam?.players.find((player) => player.id === goalAction?.from_id)
+  const goalEvent = match.events.find((event) => event.type === 'goal' && event.minute === shown.minute && !event.penalty)
+  const goalScore = match.events.reduce(
+    (score, event) => {
+      if (event.type === 'goal' && event.minute <= shown.minute) score[event.team_id === match.home.id ? 0 : 1] += 1
+      return score
+    },
+    [0, 0],
+  )
+  const foulSegment = shown.tracking.actions?.findIndex((action) => action.kind === 'foul') ?? -1
+  const contactPenalty = Boolean(
+    shown.tracking.penalty &&
+      !shown.tracking.penalty.shootout &&
+      foulSegment >= 0 &&
+      match.status === 'live',
+  )
+  const penaltyCam = Boolean(
+    tracking.penalty &&
+      (!contactPenalty || cursor.minute !== shown.minute || cursor.segment > foulSegment),
+  )
+  const current = plays[0]?.minute === cursor.minute && !penaltyCam ? plays[0].action : null
+  const activeTeam = current?.to_team_id ?? current?.team_id ?? tracking.possession_team_id
   const possession = match.home.id === tracking.possession_team_id ? match.home : match.away
   const owner = possession.players.find((p) => p.id === tracking.carrier_id)
   const playing = match.status === 'live' && !match.paused
@@ -128,6 +160,9 @@ export default function MatchRadar({
       data-player-count={snapshot.fields.reduce((total, field) => total + field.length, 0)}
       data-ball-x={tracking.ball.x}
       data-ball-y={tracking.ball.y}
+      data-possession-team={tracking.possession_team_id}
+      data-carrier={tracking.carrier_id || ''}
+      data-restart={tracking.restart?.kind || ''}
     >
       <div className="radar-topline">
         <span className={`radar-live ${playing ? 'is-live' : ''}`}>
@@ -148,7 +183,7 @@ export default function MatchRadar({
         </div>
         <span className="radar-speed">{match.speed}×</span>
       </div>
-      {!tracking.penalty && (
+      {!penaltyCam && (
         <div className="radar-action" data-action={current?.kind} aria-live="polite">
           <div>
             <span
@@ -156,7 +191,9 @@ export default function MatchRadar({
               style={{ background: colors[activeTeam === match.home.id ? 0 : 1] }}
             />
             <strong>{current?.label || tracking.phase}</strong>
-            {current && current.distance > 0 && <small>{current.distance} m</small>}
+            {current && current.distance > 0 && !placement(current) && (
+              <small>{current.distance} m</small>
+            )}
           </div>
           {current ? (
             <PlayNames action={current} teams={teams} />
@@ -176,7 +213,7 @@ export default function MatchRadar({
         className="radar-canvas-shell"
         role="group"
         aria-label={
-          tracking.penalty
+          penaltyCam
             ? 'Câmera do pênalti'
             : `Simulação 2D de ${match.home.name} contra ${match.away.name}. ${tracking.phase}. ${owner ? `Bola com ${owner.name}.` : ''} Minuto ${match.minute}.`
         }
@@ -184,13 +221,28 @@ export default function MatchRadar({
         <div
           ref={container}
           className="radar-canvas"
-          style={{ display: tracking.penalty ? 'none' : undefined }}
+          style={{ display: penaltyCam ? 'none' : undefined }}
         />
-        {tracking.penalty && <PenaltyScene match={match} motion={motion} />}
+        {penaltyCam && <PenaltyScene match={match} motion={motion} />}
+        {celebrate && scorerTeam && (
+          <div
+            className={`goal-screen ${motion ? 'is-animated' : ''}`}
+            role="status"
+            style={{ ['--goal-color' as string]: colors[scorerTeam.id === match.home.id ? 0 : 1] }}
+          >
+            <span className="goal-screen-kicker">{scorerTeam.name} · {matchMinute(shown.minute)}</span>
+            <strong>GOL</strong>
+            <b>{scorer ? `${scorer.number} · ${scorer.name}` : goalEvent?.player_name || 'Gol da equipe'}</b>
+            {goalEvent?.assist_name && <small>Assistência de {goalEvent.assist_name}</small>}
+            <em>
+              {match.home.short_name} {goalScore[0]} – {goalScore[1]} {match.away.short_name}
+            </em>
+          </div>
+        )}
         <div
           className="radar-attack-direction"
           aria-hidden="true"
-          style={{ display: tracking.penalty ? 'none' : undefined }}
+          style={{ display: penaltyCam || celebrate ? 'none' : undefined }}
         >
           <span>{match.home.short_name}</span>
           <MoveRight size={16} className={match.minute > 45 ? 'reverse' : ''} />
@@ -204,7 +256,7 @@ export default function MatchRadar({
           </div>
         )}
       </div>
-      {!tracking.penalty && match.frame && (
+      {!penaltyCam && match.frame && (
         <div className="radar-sequence">
           <div className="sequence-title">
             <Route size={14} /> Últimas jogadas <span>{tracking.phase}</span>
@@ -222,7 +274,9 @@ export default function MatchRadar({
                   <b style={{ color: colors[side] }}>{teams[side].short_name}</b>
                   <PlayNames action={action} teams={teams} />
                   <span>{action.label}</span>
-                  <small>{action.distance} m</small>
+                  <small>
+                    {action.distance > 0 && !placement(action) ? `${action.distance} m` : ''}
+                  </small>
                 </li>
               )
             })}
@@ -232,7 +286,7 @@ export default function MatchRadar({
           </ol>
         </div>
       )}
-      {!tracking.penalty && (
+      {!penaltyCam && (
         <div className="radar-legend">
           {[match.home, match.away].map((team, i) => (
             <span key={team.id}>
@@ -247,7 +301,7 @@ export default function MatchRadar({
           </span>
         </div>
       )}
-      {stats && !tracking.penalty && (
+      {stats && !penaltyCam && (
         <div className="radar-possession">
           <div>
             <b>{stats[0].possession}%</b>
@@ -262,7 +316,7 @@ export default function MatchRadar({
       )}
       <div className="radar-controls">
         <div className="radar-view-options">
-          {!tracking.penalty && (
+          {!penaltyCam && (
             <>
               <button type="button" aria-pressed={names} onClick={() => setNames(!names)}>
                 <Users size={14} />
@@ -288,7 +342,7 @@ export default function MatchRadar({
             <span>Ampliar</span>
           </button>
         </div>
-        {!tracking.penalty && (
+        {!penaltyCam && (
           <select
             aria-label="Destacar jogador no campo"
             value={selected}
@@ -323,7 +377,7 @@ export default function MatchRadar({
         </p>
       )}
       <p className="radar-footnote">
-        {tracking.penalty
+        {penaltyCam
           ? 'Use “Rever cobrança” no minuto a minuto para assistir de novo.'
           : 'Jogadas reconstruídas em 2D · Distâncias estimadas. Toque em um jogador para ver os detalhes.'}
       </p>

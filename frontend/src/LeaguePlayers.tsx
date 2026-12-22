@@ -123,7 +123,10 @@ export default function LeaguePlayers({ league, teams }: { league: League; teams
             <span className="muted">Limite de amarelos: {league.yellow_limit}</span>
           </div>
           <div className="table-scroll">
-            <table className="roster-table" aria-label={`Atletas de ${selectedTeam.name} no campeonato`}>
+            <table
+              className="roster-table"
+              aria-label={`Atletas de ${selectedTeam.name} no campeonato`}
+            >
               <thead>
                 <tr>
                   <th>Jogador</th>
@@ -157,9 +160,7 @@ export default function LeaguePlayers({ league, teams }: { league: League; teams
                       <b>{r.goals}</b>
                     </td>
                     <td>{r.assists}</td>
-                    <td>
-                      {r.yellow || r.red ? `${r.yellow}A · ${r.red}V` : '—'}
-                    </td>
+                    <td>{r.yellow || r.red ? `${r.yellow}A · ${r.red}V` : '—'}</td>
                     <td>
                       {r.appearances > 0 ? (
                         <span className="rating">{r.averageRating.toFixed(1)}</span>

@@ -43,23 +43,16 @@ test('dedicated table fits native desktop sizes and management confirms every ch
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.goto('/#manage')
   await page.getByLabel('Buscar campeonato para gerenciar').fill(name)
-  await page.getByRole('button', { name: `Editar 1ª edição de ${name}`, exact: true }).click()
-  await page.getByLabel('Nome da liga', { exact: true }).fill(`${name} editada`)
-  await page.getByRole('button', { name: 'Salvar alterações', exact: true }).click()
-  await expect(
-    page.getByRole('heading', { name: 'Confirmar alterações?', exact: true }),
-  ).toBeVisible()
-  expect((await (await page.request.get(`/api/leagues/${league.id}`)).json()).name).toBe(name)
-  await page.locator('dialog').last().getByRole('button', { name: 'Cancelar', exact: true }).click()
-  await expect(page.getByLabel('Nome da liga', { exact: true })).toHaveValue(`${name} editada`)
-  await page.getByRole('button', { name: 'Salvar alterações', exact: true }).click()
-  await page.getByRole('button', { name: 'Confirmar alterações', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Alterações do campeonato salvas')
-  await expect(page.locator('.management-edition-copy strong')).toHaveText(`${name} editada`)
+  await expect(page.getByRole('button', { name: `Editar 1ª edição de ${name}`, exact: true })).toHaveCount(0)
+  await expect(page.locator('.management-card-copy strong')).toHaveText(name)
+  await page.locator('.management-card-open').click()
+  await expect(page.locator('.full-standings')).toBeVisible()
+  await page.goto('/#manage')
+  await page.getByLabel('Buscar campeonato para gerenciar').fill(name)
   const second = await (
     await page.request.post('/api/leagues', {
       data: {
-        name: `${name} editada`,
+        name,
         competition_id: league.competition_id,
         team_ids: [1, 2, 3, 4],
       },
@@ -68,19 +61,15 @@ test('dedicated table fits native desktop sizes and management confirms every ch
   await page.reload()
   await page.getByLabel('Buscar campeonato para gerenciar').fill(name)
   await expect(page.locator('.management-edition')).toHaveCount(2)
-  await page
-    .getByRole('button', { name: `Excluir 1ª edição de ${name} editada`, exact: true })
-    .click()
+  await page.getByRole('button', { name: `Excluir 1ª edição de ${name}`, exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Excluir a 1ª edição?' })).toBeVisible()
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
   expect((await page.request.get(`/api/leagues/${league.id}`)).status()).toBe(200)
-  await page
-    .getByRole('button', { name: `Excluir 1ª edição de ${name} editada`, exact: true })
-    .click()
+  await page.getByRole('button', { name: `Excluir 1ª edição de ${name}`, exact: true }).click()
   await page.getByRole('button', { name: 'Excluir edição', exact: true }).click()
-  await expect(page.locator('.management-edition')).toHaveCount(1)
+  await expect(page.locator('.management-card')).toHaveCount(1)
   expect((await page.request.get(`/api/leagues/${second.id}`)).status()).toBe(200)
-  await page.getByRole('button', { name: 'Excluir campeonato', exact: true }).click()
+  await page.getByRole('button', { name: `Excluir ${name}`, exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Excluir o campeonato inteiro?' })).toBeVisible()
   await page.screenshot({ path: info.outputPath('delete-confirmation.png'), fullPage: true })
   await page

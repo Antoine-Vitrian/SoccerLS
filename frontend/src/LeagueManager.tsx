@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { Eye, Pencil, Plus, Search, Trash2, Users } from 'lucide-react'
+import { ChevronRight, Plus, Search, Trash2, Users } from 'lucide-react'
 import { api } from './api'
 import { useAuth } from './AuthContext'
 import { Crest, Empty } from './components'
-import CompetitionForm from './CompetitionForm'
 import ConfirmDialog from './ConfirmDialog'
 import { formatNames, locationLabel, normalize } from './competitionUtils'
-import type { Bootstrap, League, LeagueMeta } from './types'
+import type { Bootstrap, LeagueMeta } from './types'
 type Removal = {
   kind: 'edition' | 'competition'
   id: number
@@ -29,7 +28,6 @@ export default function LeagueManager({
 }) {
   const { user, requireLogin } = useAuth()
   const [query, setQuery] = useState(''),
-    [editing, setEditing] = useState<League | null>(null),
     [removal, setRemoval] = useState<Removal | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
@@ -41,13 +39,6 @@ export default function LeagueManager({
     .filter((f) =>
       normalize(f.name + ' ' + f.editions.map((e) => e.name).join(' ')).includes(normalize(query)),
     )
-  async function edit(row: LeagueMeta) {
-    try {
-      setEditing(await api<League>(`/leagues/${row.id}`))
-    } catch (e) {
-      notify((e as Error).message, true)
-    }
-  }
   async function remove() {
     if (!removal) return
     setBusy(true)
@@ -70,6 +61,26 @@ export default function LeagueManager({
       setBusy(false)
     }
   }
+  function askDelete(familyName: string, competitionId: number, editions: LeagueMeta[], row: LeagueMeta) {
+    requireLogin(() => {
+      setError('')
+      if (editions.length === 1) {
+        setRemoval({
+          kind: 'competition',
+          id: competitionId,
+          name: familyName,
+          count: 1,
+        })
+        return
+      }
+      setRemoval({
+        kind: 'edition',
+        id: row.id,
+        name: row.name,
+        edition: row.edition,
+      })
+    })
+  }
   return (
     <>
       <div className="management-toolbar">
@@ -77,7 +88,7 @@ export default function LeagueManager({
           <Users size={16} />
           {user
             ? 'Espaço compartilhado: todos os usuários conectados podem gerenciar estas ligas.'
-            : 'Modo visitante: consulte todos os campeonatos. Entre para editar ou excluir.'}
+            : 'Modo visitante: consulte todos os campeonatos. Entre para excluir.'}
         </p>
         <div className="search-input">
           <Search size={15} />
@@ -105,110 +116,114 @@ export default function LeagueManager({
         </section>
       ) : (
         <div className="management-list">
-          {families.map((f) => (
-            <section className="panel management-family" key={f.id}>
-              <div className="management-family-heading">
-                <Crest
-                  team={{
-                    name: f.name,
-                    short_name: 'SLS',
-                    color: f.editions[0].primary_color,
-                    logo: f.editions[0].logo,
-                  }}
-                  size={42}
-                />
-                <div>
-                  <h2>{f.name}</h2>
-                  <p>
-                    {f.editions.length} {f.editions.length === 1 ? 'edição' : 'edições'} ·{' '}
-                    {locationLabel(f.editions[0])}
-                  </p>
-                </div>
-                <button
-                  className="button button-ghost button-small management-delete-all"
-                  onClick={() =>
-                    requireLogin(() => {
-                      setError('')
-                      setRemoval({
-                        kind: 'competition',
-                        id: f.id,
-                        name: f.name,
-                        count: f.editions.length,
-                      })
-                    })
-                  }
-                >
-                  <Trash2 size={14} />
-                  Excluir campeonato
-                </button>
-              </div>
-              <div className="management-editions">
-                {f.editions.map((row) => (
-                  <div className="management-edition" key={row.id}>
-                    <span className="management-edition-number">
-                      {row.edition}
-                      <small>EDIÇÃO</small>
-                    </span>
-                    <div className="management-edition-copy">
-                      <strong>{row.name}</strong>
-                      <p>
-                        {formatNames[row.format]} · {row.team_count} times ·{' '}
-                        {row.status === 'finished' ? 'Encerrada' : 'Em andamento'}
-                      </p>
-                    </div>
+          {families.map((f) => {
+            const only = f.editions.length === 1 ? f.editions[0] : null
+            return (
+              <section
+                className="panel management-family"
+                key={f.id}
+                style={{ ['--league-color' as string]: f.editions[0].primary_color }}
+              >
+                {only ? (
+                  <article className="management-card">
+                    <button
+                      type="button"
+                      className="management-card-open"
+                      onClick={() => onSelect(only.id)}
+                    >
+                      <Crest
+                        team={{
+                          name: f.name,
+                          short_name: 'SLS',
+                          color: only.primary_color,
+                          logo: only.logo,
+                        }}
+                        size={46}
+                      />
+                      <span className="management-card-copy">
+                        <strong>{f.name}</strong>
+                        <small>
+                          {only.edition}ª edição · {formatNames[only.format]} · {only.team_count}{' '}
+                          times · {locationLabel(only)}
+                        </small>
+                      </span>
+                      <span
+                        className={`management-status ${only.status === 'finished' ? 'done' : ''}`}
+                      >
+                        {only.status === 'finished' ? 'Encerrada' : 'Em andamento'}
+                      </span>
+                      <ChevronRight size={18} />
+                    </button>
                     <div className="management-edition-actions">
                       <button
-                        className="button button-secondary button-small"
-                        onClick={() => onSelect(row.id)}
-                      >
-                        <Eye size={14} />
-                        Ver tabela
-                      </button>
-                      <button
-                        className="button button-secondary button-small"
-                        aria-label={`Editar ${row.edition}ª edição de ${row.name}`}
-                        onClick={() => requireLogin(() => void edit(row))}
-                      >
-                        <Pencil size={14} />
-                        Editar
-                      </button>
-                      <button
                         className="icon-button danger"
-                        aria-label={`Excluir ${row.edition}ª edição de ${row.name}`}
-                        onClick={() =>
-                          requireLogin(() => {
-                            setError('')
-                            setRemoval({
-                              kind: 'edition',
-                              id: row.id,
-                              name: row.name,
-                              edition: row.edition,
-                            })
-                          })
-                        }
+                        aria-label={`Excluir ${f.name}`}
+                        onClick={() => askDelete(f.name, f.id, f.editions, only)}
                       >
                         <Trash2 size={16} />
                       </button>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))}
+                  </article>
+                ) : (
+                  <>
+                    <header className="management-family-heading">
+                      <Crest
+                        team={{
+                          name: f.name,
+                          short_name: 'SLS',
+                          color: f.editions[0].primary_color,
+                          logo: f.editions[0].logo,
+                        }}
+                        size={42}
+                      />
+                      <div>
+                        <h2>{f.name}</h2>
+                        <p>
+                          {f.editions.length} edições · {locationLabel(f.editions[0])}
+                        </p>
+                      </div>
+                    </header>
+                    <div className="management-editions">
+                      {f.editions.map((row) => (
+                        <article className="management-edition" key={row.id}>
+                          <button
+                            type="button"
+                            className="management-edition-open"
+                            onClick={() => onSelect(row.id)}
+                          >
+                            <span className="management-edition-number">
+                              {row.edition}
+                              <small>EDIÇÃO</small>
+                            </span>
+                            <span className="management-edition-copy">
+                              <strong>
+                                {row.name === f.name ? `${row.edition}ª edição` : row.name}
+                              </strong>
+                              <small>
+                                {formatNames[row.format]} · {row.team_count} times ·{' '}
+                                {row.status === 'finished' ? 'Encerrada' : 'Em andamento'}
+                              </small>
+                            </span>
+                            <ChevronRight size={16} />
+                          </button>
+                          <div className="management-edition-actions">
+                            <button
+                              className="icon-button danger"
+                              aria-label={`Excluir ${row.edition}ª edição de ${row.name}`}
+                              onClick={() => askDelete(f.name, f.id, f.editions, row)}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </section>
+            )
+          })}
         </div>
-      )}
-      {editing && (
-        <CompetitionForm
-          teams={data.teams}
-          initial={editing}
-          edit
-          onClose={() => setEditing(null)}
-          onCreated={async () => {
-            await onReload()
-            setEditing(null)
-            notify('Alterações do campeonato salvas.')
-          }}
-        />
       )}
       {removal && (
         <ConfirmDialog

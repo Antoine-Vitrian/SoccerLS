@@ -11,6 +11,7 @@ type Actor = {
   position: Point
   key: string
   side: number
+  goalkeeper: boolean
 }
 type Options = { names: boolean; trail: boolean; selected: string; motion: boolean }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -62,6 +63,7 @@ export class RadarScene {
   private activeMinute = -1
   private ballPath: Point[] = []
   private flight = 1
+  private segmentCuts: number[] = []
   private hovered = ''
   private players = new Map<string, Actor>()
   private observer: ResizeObserver
@@ -387,7 +389,21 @@ export class RadarScene {
       listening: false,
       visible: false,
     })
-    group.add(halo, ring, circle, number, name)
+    group.add(halo, ring)
+    if (goalkeeper) {
+      group.add(
+        new Konva.Line({
+          points: [-24, 1, 24, 1],
+          stroke: color,
+          strokeWidth: 7,
+          lineCap: 'round',
+          listening: false,
+        }),
+        new Konva.Circle({ x: -25, y: 1, radius: 4, fill: '#f5f8e6', listening: false }),
+        new Konva.Circle({ x: 25, y: 1, radius: 4, fill: '#f5f8e6', listening: false }),
+      )
+    }
+    group.add(circle, number, name)
     group.on('click tap', () => this.onPick(team, player))
     group.on('mouseenter', () => {
       this.container.style.cursor = 'pointer'
@@ -402,7 +418,16 @@ export class RadarScene {
       this.actors.batchDraw()
     })
     this.actors.add(group)
-    const actor: Actor = { group, halo, name, ring, position: { x: 50, y: 50 }, key, side }
+    const actor: Actor = {
+      group,
+      halo,
+      name,
+      ring,
+      position: { x: 50, y: 50 },
+      key,
+      side,
+      goalkeeper,
+    }
     this.players.set(key, actor)
     return actor
   }
@@ -420,21 +445,34 @@ export class RadarScene {
       previous?.fields.some((field, side) =>
         field.some((p, i) => target.fields[side][i]?.id !== p.id),
       )
+    const pitchPenalty = (frame: TrackingFrame) =>
+      Boolean(
+        frame.tracking.penalty &&
+          !frame.tracking.penalty.shootout &&
+          frame.tracking.actions?.some((action) => action.kind === 'foul'),
+      )
     if (
       first ||
       changedTeam ||
       match.status !== 'live' ||
       !this.options.motion ||
-      target.tracking.penalty ||
+      (target.tracking.penalty && !pitchPenalty(target)) ||
       (!this.running && changed)
     ) {
       this.queue = []
       this.target = null
       this.setFrame(target, true)
     } else if (changed) {
-      this.queue = frames.filter((f) => f.minute > this.lastMinute && !f.tracking.penalty)
-      const budget = this.queue.length > 1 ? 950 : 1900
-      this.duration = clamp((match.step_seconds ?? 2) * 950, 65, budget / this.queue.length)
+      this.queue = frames.filter(
+        (f) => f.minute > this.lastMinute && (!f.tracking.penalty || pitchPenalty(f)),
+      )
+      if (this.queue.length > 1 && match.speed === 1) {
+        // Returning to the tab should not fast-forward several attacks in a second.
+        this.setFrame(this.queue[this.queue.length - 2], true)
+        this.queue = this.queue.slice(-1)
+      }
+      const budget = (match.step_seconds ?? 1) * 1000
+      this.duration = Math.max(65, budget / Math.max(1, this.queue.length))
       this.beginNext()
     }
     this.lastMinute = target.minute
@@ -464,6 +502,7 @@ export class RadarScene {
     )
     this.players.forEach((actor, key) => actor.group.visible(active.has(key)))
     if (snap) {
+      this.players.forEach((actor) => actor.group.rotation(0))
       this.ballPosition = { ...frame.tracking.ball }
       this.ballPath = frame.tracking.path
       this.flight = 1
@@ -491,6 +530,21 @@ export class RadarScene {
       this.ballPath = [this.ballStart, ...this.target.tracking.path.slice(1)]
       if (this.ballPath.length === 1) this.ballPath.push(this.target.tracking.ball)
       this.flight = 0
+      const weights = this.target.tracking.actions?.map((a) => a.duration || 1) || []
+      const total = weights.reduce((sum, value) => sum + value, 0) || 1
+      this.segmentCuts = [0]
+      weights.forEach((weight) => this.segmentCuts.push(this.segmentCuts.at(-1)! + weight / total))
+      if (this.target.tracking.reset) {
+        this.target.fields.flat().forEach((entry) => {
+          const actor = [...this.players.values()].find((p) => p.key.endsWith(':' + entry.id))
+          const initial = this.target?.tracking.player_paths?.[entry.id]?.[0]
+          if (actor && initial) {
+            actor.position = { ...initial }
+            this.starts.set(actor.key, { ...initial })
+          }
+        })
+        this.ballPath[0] = this.target.tracking.path[0]
+      }
       this.updateSegment(this.target, 0)
     }
   }
@@ -500,9 +554,17 @@ export class RadarScene {
     const start = this.ballPath[this.segment],
       end = this.ballPath[this.segment + 1]
     const spot = mix(start, end, t)
-    const bend =
-      Math.sin(Math.PI * t) *
-      Math.min(4, Math.max(0, Math.hypot(end.x - start.x, (end.y - start.y) * 0.65) - 17) * 0.14)
+    const kind = (this.target || this.current)?.tracking.actions?.[this.segment]?.kind
+    // After a goal the ball travels back to the centre spot for the restart.
+    if (kind === 'center_reset') return mix(start, end, t * t * (3 - 2 * t))
+    if (kind === 'goal_kick_setup') return t < 0.42 ? start : end
+    if (kind === 'corner_setup') return mix(start, end, Math.min(1, t / 0.45))
+    const bend = ['carry', 'hold', 'corner_setup', 'foul', 'offside', 'kickoff', 'throw_in', 'throw_in_setup', 'deflection'].includes(
+      kind || '',
+    )
+      ? 0
+      : Math.sin(Math.PI * t) *
+        Math.min(4, Math.max(0, Math.hypot(end.x - start.x, (end.y - start.y) * 0.65) - 17) * 0.14)
     return { x: spot.x, y: spot.y - bend }
   }
 
@@ -513,13 +575,55 @@ export class RadarScene {
     const p = clamp(this.elapsed / this.duration, 0, 1)
     const frame = this.target
     const count = this.ballPath.length - 1
-    const segment = Math.min(count - 1, Math.floor(p * count))
+    if (count < 1) {
+      this.beginNext()
+      return true
+    }
+    const weighted = this.segmentCuts.length === count + 1
+    const segment =
+      p >= 1
+        ? count - 1
+        : weighted
+          ? Math.min(
+              count - 1,
+              Math.max(0, this.segmentCuts.findIndex((v, i) => i > 0 && p < v) - 1),
+            )
+          : Math.min(count - 1, Math.floor(p * count))
+    const local =
+      p >= 1
+        ? 1
+        : weighted
+          ? clamp(
+              (p - this.segmentCuts[segment]) /
+                (this.segmentCuts[segment + 1] - this.segmentCuts[segment]),
+              0,
+              1,
+            )
+          : Math.min(1, p * count - segment)
     this.updateSegment(frame, segment)
     frame.fields.forEach((field, side) =>
       field.forEach((entry) => {
         const key = keyFor(this.teams[side], entry.id)
         const actor = this.players.get(key)
         if (actor) {
+          const path = frame.tracking.player_paths?.[entry.id]
+          if (path?.[segment] && path[segment + 1]) {
+            const action = frame.tracking.actions?.[segment]
+            const isCarrier = action?.kind === 'carry' && action.from_id === entry.id
+            const receiving = action?.to_id === entry.id && !isCarrier
+            const t = receiving ? Math.min(1, local / 0.96) : local
+            const eased = isCarrier ? t : t * (0.65 + 0.35 * t * (3 - 2 * t))
+            actor.position = mix(path[segment], path[segment + 1], eased)
+            const dive = path[segment + 1].y - path[segment].y
+            actor.group.rotation(
+              actor.goalkeeper &&
+                action?.keeper_id === entry.id &&
+                ['save', 'goal', 'shot'].includes(action.kind)
+                ? Math.sin(local * Math.PI) * clamp(dive * 9, -78, 78)
+                : 0,
+            )
+            return
+          }
           // A receiver reaches his spot just before the ball arrives.
           const arrival =
             frame.tracking.actions?.findIndex(
@@ -539,10 +643,28 @@ export class RadarScene {
         }
       }),
     )
-    const local = Math.min(1, p * count - segment)
-    const travel = Math.min(1, local / 0.86)
-    this.flight = travel * (1.35 - 0.35 * travel)
+    this.flight = local
     this.ballPosition = this.flightPoint(this.flight)
+    const action = frame.tracking.actions?.[segment]
+    if (action?.kind === 'carry' && action.from_id) {
+      const carrier = this.players.get(
+        keyFor(this.teams[action.team_id === this.teams[0].id ? 0 : 1], action.from_id),
+      )
+      if (carrier) {
+        const direction =
+          action.team_id === this.teams[0].id
+            ? frame.minute <= 45
+              ? 1
+              : -1
+            : frame.minute <= 45
+              ? -1
+              : 1
+        this.ballPosition = {
+          x: carrier.position.x + direction * (1.2 + Math.sin(local * Math.PI * 4) * 0.3),
+          y: carrier.position.y + 0.4,
+        }
+      }
+    }
     this.ball.rotation(this.ball.rotation() + delta * 0.2)
     this.renderPositions(frame)
     if (p >= 1) this.beginNext()
@@ -554,7 +676,12 @@ export class RadarScene {
     const action = tracking?.actions?.[this.segment]
     const teamId = action?.team_id ?? tracking?.possession_team_id
     const side = this.teams[0].id === teamId ? 0 : 1
-    const receiver = action?.kind === 'save' ? 1 - side : side
+    const receiver =
+      action?.to_team_id !== undefined
+        ? Number(action.to_team_id === this.teams[1].id)
+        : action?.kind === 'save'
+          ? 1 - side
+          : side
     const id = action ? action.to_id || action.from_id : tracking?.carrier_id
     const focus = id ? this.players.get(keyFor(this.teams[receiver], id)) : null
     const scale = this.portrait ? 1.4 : 1
@@ -583,7 +710,11 @@ export class RadarScene {
     this.ball.position(this.point(this.ballPosition))
     this.ball.scale({ x: scale, y: scale })
     this.ballHalo.visible(this.running)
-    const showPath = this.options.trail && !!this.ballPath[this.segment + 1] && !!action
+    const showPath =
+      this.options.trail &&
+      !!this.ballPath[this.segment + 1] &&
+      !!action &&
+      !['goal_kick_setup', 'corner_setup'].includes(action.kind)
     this.trail.visible(showPath)
     this.trace.visible(showPath)
     if (showPath) {

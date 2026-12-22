@@ -33,8 +33,7 @@ test('personaliza e salva dois uniformes independentes no computador e celular',
     'aria-pressed',
     'true',
   )
-  await page.getByRole('button', { name: 'Salvar time', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Time salvo')
+  await expect(page.locator('.team-save-state')).toHaveText('Salvo')
   await page.reload()
   await page.getByRole('link', { name: 'Times e elencos' }).click()
   await page

@@ -19,7 +19,7 @@ from .migrations import upgrade
 from .seed import seed_database
 from .services import (discipline, get_team, league_view, match_row, match_summary, match_teams, match_view, rating, ready_error, synchronize, synchronize_league)
 from .simulator import calendar, simulate
-from .rosters import player_catalog, validate_shared_roster, validate_participants
+from .rosters import player_catalog, validate_league_country, validate_shared_roster, validate_participants
 
 
 @asynccontextmanager
@@ -129,9 +129,10 @@ def delete_team(team_id: int):
 @app.post("/api/leagues", status_code=201)
 def create_league(payload: LeagueCreate):
     with connection(write=True) as conn:
-        validate_participants(conn, [get_team(conn, tid) for tid in payload.team_ids])
-        for tid in payload.team_ids:
-            team = get_team(conn, tid)
+        chosen = [get_team(conn, tid) for tid in payload.team_ids]
+        validate_participants(conn, chosen)
+        validate_league_country(chosen, payload.scope, payload.country)
+        for team in chosen:
             error = ready_error(team)
             if error:
                 raise HTTPException(422, error)
@@ -158,9 +159,11 @@ def edit_competition(league_id: int, payload: LeagueCreate):
         started = conn.execute("SELECT 1 FROM matches WHERE league_id=? AND status!='scheduled'", (league_id,)).fetchone()
         if rebuild and started:
             raise HTTPException(409, "A edição já começou. Edite nome, logo e região ou crie uma nova edição para mudar participantes, formato e regras.")
-        validate_participants(conn, [get_team(conn, tid) for tid in payload.team_ids])
-        for tid in payload.team_ids:
-            error = ready_error(get_team(conn, tid))
+        chosen = [get_team(conn, tid) for tid in payload.team_ids]
+        validate_participants(conn, chosen)
+        validate_league_country(chosen, payload.scope, payload.country)
+        for team in chosen:
+            error = ready_error(team)
             if error: raise HTTPException(422, error)
         config = CompetitionSettings.model_validate(payload.model_dump()).model_dump_json()
         if rebuild:

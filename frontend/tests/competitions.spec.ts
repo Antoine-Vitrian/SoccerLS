@@ -78,7 +78,7 @@ test('standard theme, logo, countries, groups, knockout, ratings, availability, 
   await expect(
     page.getByRole('table', { name: 'Estatísticas gerais do elenco' }).locator('tbody tr'),
   ).toHaveCount(23)
-  await page.getByRole('tab', { name: 'Escalação', exact: true }).click()
+  await page.getByRole('tab', { name: 'Táticas', exact: true }).click()
   await page.getByLabel('Estratégia de ataque', { exact: true }).selectOption('Contra-ataque')
   await page.getByLabel('Estratégia de defesa', { exact: true }).selectOption('Pressão alta')
   await expect(page.locator('.team-save-state')).toHaveText('Salvo')

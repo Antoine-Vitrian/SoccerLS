@@ -21,6 +21,97 @@ export const countries = [
   ]),
 ].sort((a, b) => a.localeCompare(b, 'pt-BR'))
 
+const fifaCodes: Record<string, string> = {
+  AF: 'AFG', AL: 'ALB', DZ: 'ALG', AS: 'ASA', AD: 'AND', AO: 'ANG', AI: 'AIA', AG: 'ATG',
+  AR: 'ARG', AM: 'ARM', AW: 'ARU', AU: 'AUS', AT: 'AUT', AZ: 'AZE', BS: 'BAH', BH: 'BHR',
+  BD: 'BAN', BB: 'BRB', BY: 'BLR', BE: 'BEL', BZ: 'BLZ', BJ: 'BEN', BM: 'BER', BT: 'BHU',
+  BO: 'BOL', BA: 'BIH', BW: 'BOT', BR: 'BRA', BN: 'BRU', BG: 'BUL', BF: 'BFA', BI: 'BDI',
+  CV: 'CPV', KH: 'CAM', CM: 'CMR', CA: 'CAN', KY: 'CAY', CF: 'CTA', TD: 'CHA', CL: 'CHI',
+  CN: 'CHN', CO: 'COL', KM: 'COM', CG: 'CGO', CD: 'COD', CR: 'CRC', CI: 'CIV', HR: 'CRO',
+  CU: 'CUB', CW: 'CUW', CY: 'CYP', CZ: 'CZE', DK: 'DEN', DJ: 'DJI', DM: 'DMA', DO: 'DOM',
+  EC: 'ECU', EG: 'EGY', SV: 'SLV', GQ: 'EQG', ER: 'ERI', EE: 'EST', SZ: 'SWZ', ET: 'ETH',
+  FO: 'FRO', FJ: 'FIJ', FI: 'FIN', FR: 'FRA', GF: 'GUF', PF: 'TAH', GA: 'GAB', GM: 'GAM',
+  GE: 'GEO', DE: 'GER', GH: 'GHA', GI: 'GIB', GR: 'GRE', GL: 'GRL', GD: 'GRN', GP: 'GLP',
+  GU: 'GUM', GT: 'GUA', GN: 'GUI', GW: 'GNB', GY: 'GUY', HT: 'HAI', HN: 'HON', HK: 'HKG',
+  HU: 'HUN', IS: 'ISL', IN: 'IND', ID: 'IDN', IR: 'IRN', IQ: 'IRQ', IE: 'IRL', IL: 'ISR',
+  IT: 'ITA', JM: 'JAM', JP: 'JPN', JO: 'JOR', KZ: 'KAZ', KE: 'KEN', KI: 'KIR', KP: 'PRK',
+  KR: 'KOR', KW: 'KUW', KG: 'KGZ', LA: 'LAO', LV: 'LVA', LB: 'LBN', LS: 'LES', LR: 'LBR',
+  LY: 'LBY', LI: 'LIE', LT: 'LTU', LU: 'LUX', MO: 'MAC', MG: 'MAD', MW: 'MWI', MY: 'MAS',
+  MV: 'MDV', ML: 'MLI', MT: 'MLT', MQ: 'MTQ', MR: 'MTN', MU: 'MRI', MX: 'MEX', MD: 'MDA',
+  MC: 'MON', MN: 'MNG', ME: 'MNE', MS: 'MSR', MA: 'MAR', MZ: 'MOZ', MM: 'MYA', NA: 'NAM',
+  NP: 'NEP', NL: 'NED', NC: 'NCL', NZ: 'NZL', NI: 'NCA', NE: 'NIG', NG: 'NGA', MK: 'MKD',
+  NO: 'NOR', OM: 'OMA', PK: 'PAK', PA: 'PAN', PG: 'PNG', PY: 'PAR', PE: 'PER', PH: 'PHI',
+  PL: 'POL', PT: 'POR', PR: 'PUR', QA: 'QAT', RE: 'REU', RO: 'ROU', RU: 'RUS', RW: 'RWA',
+  KN: 'SKN', LC: 'LCA', VC: 'VIN', WS: 'SAM', SM: 'SMR', ST: 'STP', SA: 'KSA', SN: 'SEN',
+  RS: 'SRB', SC: 'SEY', SL: 'SLE', SG: 'SIN', SK: 'SVK', SI: 'SVN', SB: 'SOL', SO: 'SOM',
+  ZA: 'RSA', SS: 'SSD', ES: 'ESP', LK: 'SRI', SD: 'SDN', SR: 'SUR', SE: 'SWE', CH: 'SUI',
+  SY: 'SYR', TW: 'TPE', TJ: 'TJK', TZ: 'TAN', TH: 'THA', TL: 'TLS', TG: 'TOG', TO: 'TGA',
+  TT: 'TRI', TN: 'TUN', TR: 'TUR', TM: 'TKM', TC: 'TCA', UG: 'UGA', UA: 'UKR', AE: 'UAE',
+  GB: 'GBR', US: 'USA', UY: 'URU', UZ: 'UZB', VU: 'VAN', VA: 'VAT', VE: 'VEN', VN: 'VIE',
+  YE: 'YEM', ZM: 'ZAM', ZW: 'ZIM', AQ: 'ATA', PS: 'PLE', FM: 'FSM', MH: 'MHL', NR: 'NRU',
+  PW: 'PLW', TV: 'TUV', FK: 'FLK', GG: 'GGY', JE: 'JEY', IM: 'IMN', NF: 'NFK', MP: 'NMI',
+  VI: 'VIR', VG: 'VGB', CK: 'COK', NU: 'NIU',
+}
+const countryCodes = new Map<string, string>([
+  ...Object.entries(fifaCodes).map(([iso, fifa]) => [normalize(names.of(iso) || iso), fifa] as const),
+  [normalize('Inglaterra'), 'ENG'],
+  [normalize('Escócia'), 'SCO'],
+  [normalize('País de Gales'), 'WAL'],
+  [normalize('Irlanda do Norte'), 'NIR'],
+  [normalize('Kosovo'), 'KOS'],
+  [normalize('Holanda'), 'NED'],
+  [normalize('Netherlands'), 'NED'],
+  [normalize('Holland'), 'NED'],
+  [normalize('Brazil'), 'BRA'],
+  [normalize('Germany'), 'GER'],
+  [normalize('England'), 'ENG'],
+  [normalize('Scotland'), 'SCO'],
+  [normalize('Wales'), 'WAL'],
+  [normalize('Northern Ireland'), 'NIR'],
+  [normalize('Spain'), 'ESP'],
+  [normalize('France'), 'FRA'],
+  [normalize('Italy'), 'ITA'],
+  [normalize('Switzerland'), 'SUI'],
+  [normalize('United States'), 'USA'],
+  [normalize('USA'), 'USA'],
+  [normalize('EUA'), 'USA'],
+  [normalize('Japan'), 'JPN'],
+  [normalize('South Korea'), 'KOR'],
+  [normalize('North Korea'), 'PRK'],
+  [normalize('Saudi Arabia'), 'KSA'],
+  [normalize('Ivory Coast'), 'CIV'],
+  [normalize('Czech Republic'), 'CZE'],
+  [normalize('República Tcheca'), 'CZE'],
+  [normalize('Cape Verde'), 'CPV'],
+  [normalize('Hong Kong'), 'HKG'],
+  [normalize('Macau'), 'MAC'],
+  [normalize('Macao'), 'MAC'],
+  [normalize('Palestina'), 'PLE'],
+  [normalize('Palestine'), 'PLE'],
+  [normalize('Myanmar'), 'MYA'],
+  [normalize('Birmânia'), 'MYA'],
+  [normalize('RD Congo'), 'COD'],
+  [normalize('República Democrática do Congo'), 'COD'],
+  [normalize('Vaticano'), 'VAT'],
+  [normalize('Burkina Faso'), 'BFA'],
+  [normalize('Suazilândia'), 'SWZ'],
+])
+
+export function nationalCountryKey(country: string) {
+  const key = normalize((country || 'Brasil').trim())
+  return countryCodes.get(key) || key
+}
+
+export function countryCode(country: string) {
+  const known = countryCodes.get(normalize(country.trim()))
+  if (known) return known
+  const letters = normalize(country)
+    .replace(/[^a-z]/g, '')
+    .slice(0, 3)
+    .toUpperCase()
+  return letters.length >= 2 ? letters : 'SEL'
+}
+
 type Box = { top: number; left: number; width: number; maxHeight: number }
 
 export default function CountrySelect({

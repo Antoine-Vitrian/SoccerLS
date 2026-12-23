@@ -1,0 +1,121 @@
+.number-taken {
+  display: block;
+  margin-top: 6px;
+  color: #ffb4a8;
+  font-size: 12px;
+  font-weight: 600;
+}
+.staff-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 24px 18px;
+}
+.staff-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  border: 1px solid #e6c35c44;
+  background:
+    linear-gradient(135deg, #e6c35c18, transparent 55%),
+    linear-gradient(180deg, #1a2344, #101938);
+  color: inherit;
+  font: inherit;
+}
+.staff-card.is-assistant {
+  border-color: #638cff44;
+  background:
+    linear-gradient(135deg, #638cff18, transparent 55%),
+    linear-gradient(180deg, #16224a, #101938);
+}
+.staff-card:focus-within {
+  border-color: #e6c35c;
+  box-shadow: 0 0 0 1px #e6c35c55, 0 10px 24px #02061766;
+}
+.staff-card.is-assistant:focus-within {
+  border-color: #638cff;
+  box-shadow: 0 0 0 1px #638cff55, 0 10px 24px #02061766;
+}
+.staff-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c9d4ee;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.staff-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #e6c35c;
+  color: #2a2208;
+  font-family: 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.staff-card.is-assistant .staff-badge {
+  background: #638cff;
+  color: #fff;
+}
+.staff-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.staff-suit {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 70px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: #0b1430;
+  border: 1px solid #ffffff14;
+}
+.staff-suit svg {
+  width: 56px;
+  height: 62px;
+  display: block;
+}
+.staff-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.staff-card .staff-copy input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid #ffffff18;
+  background: #0b1430;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 650;
+}
+.staff-copy small {
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .staff-board {
+    grid-template-columns: 1fr;
+    padding: 0 16px 16px;
+  }
+}

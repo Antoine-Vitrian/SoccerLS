@@ -43,7 +43,9 @@ test('formulário mantém foco e rolagem durante atualizações e permite apagar
   await page.getByRole('tab', { name: 'Elenco', exact: true }).click()
   await page.getByRole('button', { name: 'Novo jogador', exact: true }).click()
   const modal = page.getByRole('dialog')
+  await expect(page.getByRole('button', { name: 'Confirmar jogador', exact: true })).toBeDisabled()
   await page.getByLabel('Nome do jogador', { exact: true }).fill('Jogador de teste')
+  await expect(page.getByRole('button', { name: 'Confirmar jogador', exact: true })).toBeEnabled()
   for (const [label, value] of [
     ['Número da camisa', '98'],
     ['Idade', '22'],
@@ -86,10 +88,14 @@ test('formulário mantém foco e rolagem durante atualizações e permite apagar
   await expect(modal).toHaveCount(0)
   await page.getByRole('button', { name: 'Editar Jogador de teste', exact: true }).click()
   await expect(page.getByLabel('Número da camisa', { exact: true })).toHaveValue('98')
-  await page.getByLabel('Número da camisa', { exact: true }).fill('1')
-  await page.getByRole('button', { name: 'Confirmar jogador', exact: true }).click()
+  const numberField = page.getByLabel('Número da camisa', { exact: true })
+  await numberField.fill('1')
+  await expect(numberField).toHaveValue('1')
   await expect(modal.getByRole('alert')).toContainText('número de camisa já está em uso')
+  await expect(page.getByRole('button', { name: 'Confirmar jogador', exact: true })).toBeDisabled()
   await expect(modal).toBeVisible()
+  await numberField.fill('98')
+  await expect(page.getByRole('button', { name: 'Confirmar jogador', exact: true })).toBeEnabled()
 })
 
 test('geral mostra perda fora da posição, acompanha a formação e volta ao natural', async ({
@@ -123,7 +129,9 @@ test('geral mostra perda fora da posição, acompanha a formação e volta ao na
   expect(saved.players.find((p) => p.id === winger.id)!.ability).toBe(winger.ability)
   await dragTo(page, slots.nth(1), slots.nth(8))
   await expect(slots.nth(8).locator('.position-rating')).toHaveAttribute('data-loss', '0')
+  await page.getByRole('tab', { name: 'Táticas', exact: true }).click()
   await page.getByRole('combobox', { name: 'Formação', exact: true }).selectOption('4-4-2')
+  await page.getByRole('tab', { name: 'Escalação', exact: true }).click()
   await expect(slots.nth(8)).toContainText('PE → PD')
   await expect(slots.nth(8).locator('.position-rating')).toHaveAttribute(
     'data-overall',

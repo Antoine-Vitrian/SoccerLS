@@ -24,6 +24,8 @@ class Player(BaseModel):
     ability: int = Field(ge=1, le=99)
     captain: bool = False
     penalty_order: int = Field(default=0, ge=0, le=3)
+    free_kick_taker: bool = False
+    corner_taker: bool = False
     foot: Literal["Direito", "Esquerdo", "Ambos"] = "Direito"
     nationality: str = Field(default="Brasil", min_length=2, max_length=50)
     source_team_id: int | None = Field(default=None, gt=0)
@@ -59,6 +61,7 @@ class Team(BaseModel):
     country: str = Field(default="Brasil", min_length=2, max_length=60)
     stadium: str = Field(default="", max_length=80)
     coach: str = Field(default="", max_length=70)
+    assistant_coach: str = Field(default="", max_length=70)
     color: str = "#c5f563"
     home_kit: Kit | None = None
     away_kit: Kit | None = None
@@ -128,6 +131,10 @@ class Team(BaseModel):
         orders = [p.penalty_order for p in self.players if p.penalty_order]
         if len(orders) != len(set(orders)):
             raise ValueError("Cada prioridade de pênalti deve pertencer a um jogador.")
+        if sum(p.free_kick_taker for p in self.players) > 1:
+            raise ValueError("Escolha apenas um batedor de falta por time.")
+        if sum(p.corner_taker for p in self.players) > 1:
+            raise ValueError("Escolha apenas um batedor de escanteio por time.")
         starters = [p for p in self.lineup if p]
         if len(set(starters)) != len(starters) or not set(starters) <= set(ids):
             raise ValueError("A escalação contém jogadores repetidos ou fora do elenco.")

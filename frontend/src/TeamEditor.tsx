@@ -21,13 +21,16 @@ import TeamStats from './TeamStats'
 import { attackStrategies, defenseStrategies, normalize } from './competitionUtils'
 import { Crest, Modal, Pitch, Empty } from './components'
 import type { Bootstrap, Player, Team } from './types'
-import CountrySelect from './CountrySelect'
+import CountrySelect, { countries, countryCode, nationalCountryKey } from './CountrySelect'
 import CallupPicker from './CallupPicker'
 import PlayerTable from './PlayerTable'
 import TeamKits, { teamKit } from './TeamKits'
 import useLineupDrag from './useLineupDrag'
 import { positionRating } from './positionFit'
 import TacticGuide from './TacticGuide'
+import LineupRoles from './LineupRoles'
+import StaffCards from './StaffCards'
+import DeleteTeamDialog from './DeleteTeamDialog'
 
 const nationalName = (country: string) => `Seleção de ${country.trim() || 'Brasil'}`
 
@@ -40,6 +43,7 @@ const blankTeam = (): Team => ({
   country: 'Brasil',
   stadium: '',
   coach: '',
+  assistant_coach: '',
   color: '#b9ee69',
   logo: null,
   formation: '4-3-3',
@@ -62,6 +66,8 @@ const blankPlayer = (players: Player[]): Player => ({
   ability: 70,
   captain: false,
   penalty_order: 0,
+  free_kick_taker: false,
+  corner_taker: false,
   foot: 'Direito',
   nationality: 'Brasil',
 })
@@ -82,7 +88,11 @@ export default function TeamEditor({
   const { user, requireLogin } = useAuth()
   const [team, setTeam] = useState<Team>(() => {
     const next = structuredClone(initial || blankTeam())
-    if (next.kind === 'national') next.name = nationalName(next.country)
+    if (next.kind === 'national') {
+      next.name = nationalName(next.country)
+      next.short_name = countryCode(next.country)
+      next.city = ''
+    }
     return next
   })
   const [tab, setTab] = useState('club')
@@ -91,6 +101,8 @@ export default function TeamEditor({
   const [pickedPlayer, setPickedPlayer] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [deletePlayer, setDeletePlayer] = useState<Player | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const deleted = useRef(false)
   const [error, setError] = useState('')
   const [callups, setCallups] = useState(false)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'pending'>('idle')
@@ -105,13 +117,35 @@ export default function TeamEditor({
       away_kit: teamKit(value, true),
     })
   if (savedPayload.current === null) savedPayload.current = initial ? payloadOf(initial) : ''
+  const nationalFor = (country: string, currentId?: number) =>
+    data.teams.find(
+      (other) =>
+        other.kind === 'national' &&
+        other.id !== currentId &&
+        nationalCountryKey(other.country) === nationalCountryKey(country),
+    )
   const update = (values: Partial<Team>) =>
     setTeam((t) => {
       const next = { ...t, ...values }
-      if (next.kind === 'national') next.name = nationalName(next.country)
+      if (next.kind === 'national') {
+        if (
+          t.kind !== 'national' &&
+          values.kind === 'national' &&
+          !next.players.length &&
+          nationalFor(next.country, next.id)
+        ) {
+          const free = countries.find((country) => !nationalFor(country, next.id))
+          if (free) next.country = free
+        }
+        next.name = nationalName(next.country)
+        next.short_name = countryCode(next.country)
+        next.city = ''
+      }
       latestTeam.current = next
       return next
     })
+  const duplicateNational =
+    team.kind === 'national' ? nationalFor(team.country, team.id) : undefined
   const starters = team.lineup.filter(Boolean).length
   const captain = team.players.find((p) => p.captain)
   const ineligible =
@@ -128,10 +162,15 @@ export default function TeamEditor({
     }
     let failed = false
     const run = async () => {
+      if (deleted.current) return
       const current = latestTeam.current.id
         ? latestTeam.current
         : { ...latestTeam.current, id: 0 }
       if (current.name.trim().length < 2 || current.short_name.trim().length < 2) {
+        setSaveState(current.id ? 'pending' : 'idle')
+        return
+      }
+      if (current.kind === 'national' && nationalFor(current.country, current.id)) {
         setSaveState(current.id ? 'pending' : 'idle')
         return
       }
@@ -172,6 +211,10 @@ export default function TeamEditor({
     await saveQueue.current
     if (
       !failed &&
+      !(
+        latestTeam.current.kind === 'national' &&
+        nationalFor(latestTeam.current.country, latestTeam.current.id)
+      ) &&
       latestTeam.current.name.trim().length >= 2 &&
       latestTeam.current.short_name.trim().length >= 2 &&
       payloadOf(latestTeam.current) !== savedPayload.current
@@ -180,8 +223,12 @@ export default function TeamEditor({
     }
   }
   useEffect(() => {
-    if (!user) return
+    if (!user || deleted.current) return
     if (team.name.trim().length < 2 || team.short_name.trim().length < 2) {
+      setSaveState(team.id ? 'pending' : 'idle')
+      return
+    }
+    if (team.kind === 'national' && nationalFor(team.country, team.id)) {
       setSaveState(team.id ? 'pending' : 'idle')
       return
     }
@@ -196,8 +243,13 @@ export default function TeamEditor({
     return () => window.clearTimeout(timer)
   }, [team, user])
   async function leave() {
-    if (user) await save(latestTeam.current)
+    if (user && !deleted.current) await save(latestTeam.current)
     onBack()
+  }
+
+  async function prepareDelete() {
+    deleted.current = true
+    await saveQueue.current
   }
 
   async function upload(file?: File) {
@@ -230,6 +282,8 @@ export default function TeamEditor({
       ...player,
       captain: previous?.captain ?? false,
       penalty_order: previous?.penalty_order ?? 0,
+      free_kick_taker: previous?.free_kick_taker ?? false,
+      corner_taker: previous?.corner_taker ?? false,
     }
     const existing = !!previous
     const roster = existing
@@ -280,28 +334,6 @@ export default function TeamEditor({
     } else assignAt(id, target)
   })
 
-  const startersOnPitch = team.lineup
-    .map((id) => team.players.find((player) => player.id === id))
-    .filter((player): player is Player => !!player)
-  function roleChoices(current?: Player) {
-    if (current && !startersOnPitch.some((player) => player.id === current.id))
-      return [current, ...startersOnPitch]
-    return startersOnPitch
-  }
-  function setCaptain(id: string) {
-    update({
-      players: team.players.map((player) => ({ ...player, captain: player.id === id })),
-    })
-  }
-  function setPenalty(order: number, id: string) {
-    update({
-      players: team.players.map((player) => ({
-        ...player,
-        penalty_order:
-          player.id === id ? order : player.penalty_order === order ? 0 : player.penalty_order,
-      })),
-    })
-  }
   function autoLineup() {
     const lineup: (string | null)[] = []
     for (const slot of data.formations[team.formation]) {
@@ -328,15 +360,27 @@ export default function TeamEditor({
           <p>Cuide dos detalhes. O futebol acontece dentro de campo.</p>
         </div>
         {user ? (
-          <span className="team-save-state" role="status">
-            {saveState === 'saving' || busy
-              ? 'Salvando…'
-              : saveState === 'saved'
-                ? 'Salvo'
-                : saveState === 'pending'
-                  ? 'Salvando ao terminar'
-                  : 'As alterações salvam sozinhas'}
-          </span>
+          <div className="team-heading-actions">
+            <span className="team-save-state" role="status">
+              {saveState === 'saving' || busy
+                ? 'Salvando…'
+                : saveState === 'saved'
+                  ? 'Salvo'
+                  : saveState === 'pending'
+                    ? 'Salvando ao terminar'
+                    : 'As alterações salvam sozinhas'}
+            </span>
+            {team.id ? (
+              <button
+                type="button"
+                className="button button-secondary team-delete"
+                onClick={() => requireLogin(() => setConfirmDelete(true))}
+              >
+                <Trash2 size={15} />
+                {team.kind === 'national' ? 'Excluir seleção' : 'Excluir time'}
+              </button>
+            ) : null}
+          </div>
         ) : (
           <button className="button button-primary" onClick={() => requireLogin(() => {})}>
             Entrar para editar
@@ -354,7 +398,10 @@ export default function TeamEditor({
         <div>
           <h2>{team.name || 'Seu novo clube'}</h2>
           <p>
-            {team.city || 'Cidade do clube'} <span className="dot-sep">·</span> {team.formation}{' '}
+            {team.kind === 'national'
+              ? `${team.country || 'País'} · ${team.short_name || countryCode(team.country)}`
+              : team.city || 'Cidade do clube'}{' '}
+            <span className="dot-sep">·</span> {team.formation}{' '}
             <span className="dot-sep">·</span> {team.mentality}
           </p>
         </div>
@@ -383,6 +430,7 @@ export default function TeamEditor({
           { id: 'club', name: team.kind === 'national' ? 'Seleção' : 'Clube', icon: Shield },
           { id: 'roster', name: 'Elenco', icon: Users },
           { id: 'lineup', name: 'Escalação', icon: LayoutGrid },
+          { id: 'tactics', name: 'Táticas', icon: Star },
           { id: 'stats', name: 'Estatísticas', icon: BarChart3 },
         ].map((t) => (
           <button
@@ -426,8 +474,29 @@ export default function TeamEditor({
               </label>
               {team.kind === 'national' && (
                 <p className="help-text span-2">
-                  Selecione o país e, na aba Elenco, convoque atletas já cadastrados dessa
-                  nacionalidade. Eles continuam vinculados aos clubes.
+                  Cada país tem uma única seleção. A sigla é a padrão desse país e, além dele, só
+                  o estádio precisa ser cadastrado. Na aba Elenco, convoque atletas já cadastrados
+                  dessa nacionalidade. Eles continuam vinculados aos clubes.
+                </p>
+              )}
+              {team.kind === 'national' && (
+                <label className="span-2">
+                  País da seleção
+                  <CountrySelect
+                    label="País da seleção"
+                    value={team.country}
+                    onChange={(country) => update({ country })}
+                  />
+                  <small className="help-text">
+                    Sigla padrão: <b>{team.short_name || countryCode(team.country)}</b>
+                  </small>
+                </label>
+              )}
+              {duplicateNational && (
+                <p className="number-taken span-2" role="alert">
+                  Já existe uma seleção de {duplicateNational.country}. Cada país tem apenas uma
+                  seleção.{' '}
+                  <a href={`#teams/${duplicateNational.id}`}>Abrir seleção existente</a>
                 </p>
               )}
               {team.kind !== 'national' && (
@@ -441,25 +510,29 @@ export default function TeamEditor({
                   />
                 </label>
               )}
-              <label>
-                Sigla
-                <input
-                  value={team.short_name}
-                  maxLength={4}
-                  placeholder="AUR"
-                  onChange={(e) => update({ short_name: e.target.value.toUpperCase() })}
-                />
-              </label>
-              <label>
-                Cidade
-                <input
-                  value={team.city}
-                  maxLength={80}
-                  placeholder="Cidade do clube"
-                  onChange={(e) => update({ city: e.target.value })}
-                />
-              </label>
-              <label>
+              {team.kind !== 'national' && (
+                <>
+                  <label>
+                    Sigla
+                    <input
+                      value={team.short_name}
+                      maxLength={4}
+                      placeholder="AUR"
+                      onChange={(e) => update({ short_name: e.target.value.toUpperCase() })}
+                    />
+                  </label>
+                  <label>
+                    Cidade
+                    <input
+                      value={team.city}
+                      maxLength={80}
+                      placeholder="Cidade do clube"
+                      onChange={(e) => update({ city: e.target.value })}
+                    />
+                  </label>
+                </>
+              )}
+              <label className={team.kind === 'national' ? 'span-2' : undefined}>
                 Estádio
                 <input
                   value={team.stadium}
@@ -468,14 +541,16 @@ export default function TeamEditor({
                   onChange={(e) => update({ stadium: e.target.value })}
                 />
               </label>
-              <label>
-                {team.kind === 'national' ? 'País da seleção' : 'País do clube'}
-                <CountrySelect
-                  label={team.kind === 'national' ? 'País da seleção' : 'País do clube'}
-                  value={team.country}
-                  onChange={(country) => update({ country })}
-                />
-              </label>
+              {team.kind !== 'national' && (
+                <label>
+                  País do clube
+                  <CountrySelect
+                    label="País do clube"
+                    value={team.country}
+                    onChange={(country) => update({ country })}
+                  />
+                </label>
+              )}
             </div>
             <div className="form-footer">
               <span>Próximo passo: formar o elenco.</span>
@@ -536,7 +611,7 @@ export default function TeamEditor({
               <h2>
                 Elenco profissional <span className="count-badge">{team.players.length}</span>
               </h2>
-              <p>Até 50 atletas. Capitão e cobradores ficam na aba Escalação.</p>
+              <p>Até 50 atletas. Capitão e cobradores ficam na aba Táticas.</p>
             </div>
             <div className="roster-heading-actions">
               {team.kind === 'national' && (
@@ -561,17 +636,7 @@ export default function TeamEditor({
               </button>
             </div>
           </div>
-          <div className="roster-coach">
-            <label>
-              Técnico
-              <input
-                value={team.coach}
-                maxLength={70}
-                placeholder="Quem comanda o time?"
-                onChange={(e) => update({ coach: e.target.value })}
-              />
-            </label>
-          </div>
+          <StaffCards team={team} disabled={!user} onChange={update} />
           {team.players.length ? (
             <PlayerTable
               players={team.players}
@@ -630,6 +695,7 @@ export default function TeamEditor({
               team={team}
               slots={data.formations[team.formation]}
               interactive
+              showRoles
               selected={selected}
               onSlot={(slot) => {
                 if (pickedPlayer) assignAt(pickedPlayer, slot)
@@ -686,63 +752,16 @@ export default function TeamEditor({
               </button>
             )}
           </section>
-          <div className="lineup-tactics">
-            <section className="panel form-panel lineup-roles-panel">
-              <div className="section-heading">
-                <div>
-                  <h2>Capitão e pênaltis</h2>
-                  <p>Escolha entre os titulares da escalação. O que já estava definido aparece aqui.</p>
-                </div>
-              </div>
-              <div className="form-grid">
-                <label>
-                  Capitão
-                  <select
-                    aria-label="Capitão"
-                    disabled={!user || (!startersOnPitch.length && !captain)}
-                    value={captain?.id || ''}
-                    onChange={(e) => setCaptain(e.target.value)}
-                  >
-                    <option value="">Escolher titular</option>
-                    {roleChoices(captain).map((player) => (
-                      <option key={player.id} value={player.id}>
-                        {`${player.number} · ${player.name}${team.lineup.includes(player.id) ? '' : ' · fora da escalação'}`}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {[1, 2, 3].map((order) => {
-                  const taker = team.players.find((player) => player.penalty_order === order)
-                  return (
-                    <label key={order}>
-                      {order}ª opção de pênalti
-                      <select
-                        aria-label={`${order}ª opção de pênalti`}
-                        disabled={!user || (!startersOnPitch.length && !taker)}
-                        value={taker?.id || ''}
-                        onChange={(e) => setPenalty(order, e.target.value)}
-                      >
-                        <option value="">Escolher titular</option>
-                        {roleChoices(taker).map((player) => (
-                          <option key={player.id} value={player.id}>
-                            {`${player.number} · ${player.name}${team.lineup.includes(player.id) ? '' : ' · fora da escalação'}`}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )
-                })}
-              </div>
-              {(captain && !team.lineup.includes(captain.id)) ||
-              team.players.some(
-                (player) => player.penalty_order && !team.lineup.includes(player.id),
-              ) ? (
-                <p className="help-text">
-                  Há função marcada em jogador fora da escalação titular. Escolha um titular para
-                  atualizar.
-                </p>
-              ) : null}
-            </section>
+        </div>
+      )}
+      {tab === 'tactics' && (
+        <div className="lineup-tactics">
+            <LineupRoles
+              team={team}
+              slots={data.formations[team.formation]}
+              disabled={!user}
+              onPlayers={(players) => update({ players })}
+            />
             <section className="panel form-panel lineup-tactics-panel">
               <div className="section-heading">
                 <h2>Plano de jogo</h2>
@@ -830,7 +849,6 @@ export default function TeamEditor({
                   : 'Escolha o capitão entre os titulares, nesta aba.'}
               </p>
             </section>
-          </div>
         </div>
       )}
       {tab === 'stats' && <TeamStats team={team} />}
@@ -857,6 +875,23 @@ export default function TeamEditor({
           }}
         />
       )}
+      {confirmDelete && team.id ? (
+        <DeleteTeamDialog
+          team={team}
+          beforeDelete={prepareDelete}
+          onFailed={() => {
+            deleted.current = false
+          }}
+          onClose={() => setConfirmDelete(false)}
+          onDeleted={async () => {
+            const current = latestTeam.current
+            setConfirmDelete(false)
+            notify(current.kind === 'national' ? 'Seleção excluída.' : 'Time excluído.')
+            await onSaved(current)
+            onBack()
+          }}
+        />
+      ) : null}
       {deletePlayer && (
         <Modal
           title="Remover jogador?"
@@ -911,8 +946,34 @@ function PlayerForm({
   const [error, setError] = useState('')
   const linked = !!player.source_team_id
   const update = (values: Partial<Player>) => setPlayer((p) => ({ ...p, ...values }))
+  const numberOwner = numbers.number
+    ? players.find((p) => p.id !== player.id && p.number === Number(numbers.number))
+    : undefined
+  const numberTaken = numberOwner
+    ? `Esse número de camisa já está em uso por ${numberOwner.name}. Escolha outro número.`
+    : ''
+  function changeNumber(raw: string) {
+    setNumbers((n) => ({ ...n, number: raw }))
+  }
+  const filledNumber = (value: string, min: number, max: number) => {
+    if (!value.trim()) return false
+    const parsed = Number(value)
+    return Number.isInteger(parsed) && parsed >= min && parsed <= max
+  }
+  const complete =
+    player.name.trim().length >= 2 &&
+    filledNumber(numbers.number, 1, 99) &&
+    filledNumber(numbers.age, 15, 50) &&
+    filledNumber(numbers.ability, 1, 99) &&
+    !!player.position.trim() &&
+    !!player.foot.trim() &&
+    player.nationality.trim().length >= 2
   function submit(e: FormEvent) {
     e.preventDefault()
+    if (!complete) {
+      setError('Preencha todos os campos do jogador.')
+      return
+    }
     if (player.name.trim().length < 2) {
       setError('Informe um nome com pelo menos dois caracteres.')
       return
@@ -941,7 +1002,7 @@ function PlayerForm({
         {linked && (
           <p className="guide-note">
             Atleta convocado: nome, nacionalidade e atributos acompanham o cadastro de origem. Aqui
-            você define a camisa. Capitão e pênaltis ficam na escalação da seleção.
+            você define a camisa. Capitão e bolas paradas ficam na aba Táticas da seleção.
           </p>
         )}
         <div className="player-form-top">
@@ -985,8 +1046,15 @@ function PlayerForm({
               min={1}
               max={99}
               value={numbers.number}
-              onChange={(e) => setNumbers((n) => ({ ...n, number: e.target.value }))}
+              aria-label="Número da camisa"
+              aria-invalid={!!numberTaken}
+              onChange={(e) => changeNumber(e.target.value)}
             />
+            {numberTaken && (
+              <small className="number-taken" role="alert">
+                {numberTaken}
+              </small>
+            )}
           </label>
           <label>
             Idade
@@ -1055,7 +1123,11 @@ function PlayerForm({
           <button type="button" className="button button-secondary" onClick={onClose}>
             Cancelar
           </button>
-          <button className="button button-primary" type="submit">
+          <button
+            className="button button-primary"
+            type="submit"
+            disabled={!!numberOwner || !complete}
+          >
             <Check size={16} />
             Confirmar jogador
           </button>

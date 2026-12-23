@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .constants import FORMATIONS, POSITIONS
+from .countries import country_code, national_country_key
 from .db import connection, init_db
 from .schemas import CompetitionSettings, ConfirmDelete, Controls, LeagueCreate, Team, MatchChanges
 from .auth import current_user, router as auth_router
@@ -85,6 +86,13 @@ def bootstrap():
 
 def save_team(conn, team, team_id=None):
     team = validate_shared_roster(conn, team, team_id)
+    if team.kind == "national":
+        key = national_country_key(team.country)
+        for row in conn.execute("SELECT id, data FROM teams WHERE id != ?", (team_id or -1,)):
+            other = json.loads(row["data"])
+            if other.get("kind") == "national" and national_country_key(other.get("country") or "Brasil") == key:
+                raise HTTPException(409, f"Já existe uma seleção de {other.get('country') or team.country}. Cada país tem apenas uma seleção.")
+        team = team.model_copy(update={"short_name": country_code(team.country), "city": ""})
     if team_id is not None:
         get_team(conn, team_id)
         for match in conn.execute("SELECT * FROM matches WHERE status='live' AND (home_id=? OR away_id=?)", (team_id, team_id)).fetchall():
@@ -121,7 +129,9 @@ def delete_team(team_id: int):
         get_team(conn, team_id)
         if any(p.get('source_team_id') == team_id for row in conn.execute('SELECT data FROM teams') for p in json.loads(row['data'])['players']):
             raise HTTPException(409, 'Esta equipe tem atletas convocados. Remova as convocações antes de excluir o cadastro de origem.')
-        if conn.execute("SELECT 1 FROM league_teams WHERE team_id=?", (team_id,)).fetchone():
+        if conn.execute("SELECT 1 FROM league_teams WHERE team_id=?", (team_id,)).fetchone() or conn.execute(
+            "SELECT 1 FROM matches WHERE home_id=? OR away_id=?", (team_id, team_id)
+        ).fetchone():
             raise HTTPException(409, "Este time participa de uma liga e seu histórico deve ser preservado.")
         conn.execute("DELETE FROM teams WHERE id=?", (team_id,))
 

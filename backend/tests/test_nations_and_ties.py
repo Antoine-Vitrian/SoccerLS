@@ -48,6 +48,32 @@ def test_catalog_nationality_and_callups_keep_club_and_squad_roles(client):
     assert len(client.get('/api/players').json()) == 92
 
 
+def test_national_team_is_unique_per_country_and_uses_standard_code(client):
+    payload = national_payload(client)
+    payload['short_name'] = 'XXX'
+    payload['city'] = 'Rio de Janeiro'
+    created = client.post('/api/teams', json=payload)
+    assert created.status_code == 201, created.text
+    national = created.json()
+    assert national['short_name'] == 'BRA'
+    assert national['city'] == ''
+    duplicate = national_payload(client, name='Outra seleção')
+    duplicate['country'] = 'Brazil'
+    duplicate['players'] = []
+    duplicate['lineup'] = [None] * 11
+    rejected = client.post('/api/teams', json=duplicate)
+    assert rejected.status_code == 409
+    assert 'apenas uma seleção' in rejected.json()['detail']
+    national['stadium'] = 'Maracanã'
+    again = client.put(f'/api/teams/{national["id"]}', json=national)
+    assert again.status_code == 200, again.text
+    assert again.json()['stadium'] == 'Maracanã'
+    netherlands = client.post('/api/teams', json={'name': 'Seleção de Holanda', 'short_name': 'HOL', 'kind': 'national', 'country': 'Holanda', 'city': 'Amsterdã'})
+    assert netherlands.status_code == 201, netherlands.text
+    assert netherlands.json()['short_name'] == 'NED'
+    assert netherlands.json()['city'] == ''
+
+
 def test_national_selection_rejects_foreign_players_and_forged_callups(client):
     payload = national_payload(client, country='Argentina')
     assert client.post('/api/teams', json=payload).status_code == 422

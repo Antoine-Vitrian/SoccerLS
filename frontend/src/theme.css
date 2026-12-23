@@ -187,6 +187,16 @@ th {
   font-size: 10px;
   line-height: 1.5;
 }
+.team-heading-actions,
+.team-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.team-delete {
+  color: #ee9787;
+}
 .team-save-state {
   align-self: center;
   color: #9bb6df;

@@ -8,6 +8,8 @@ export type Player = {
   ability: number
   captain: boolean
   penalty_order: number
+  free_kick_taker?: boolean
+  corner_taker?: boolean
   foot: string
   nationality: string
 }
@@ -36,6 +38,7 @@ export type Team = {
   country: string
   stadium: string
   coach: string
+  assistant_coach?: string
   color: string
   home_kit?: Kit
   away_kit?: Kit

@@ -57,6 +57,8 @@ export default function PlayerTable({
           lineup.includes(p.id) ? 'Titular' : 'Reserva',
           p.captain ? 'Capitão C' : '',
           p.penalty_order ? `P${p.penalty_order}` : '',
+          p.free_kick_taker ? 'Falta F' : '',
+          p.corner_taker ? 'Escanteio E' : '',
         ]
           .filter(Boolean)
           .join(' · ')
@@ -197,6 +199,8 @@ export default function PlayerTable({
                         {!!p.penalty_order && (
                           <b title="Prioridade nos pênaltis">P{p.penalty_order}</b>
                         )}
+                        {p.free_kick_taker && <b title="Batedor de falta">F</b>}
+                        {p.corner_taker && <b title="Batedor de escanteio">E</b>}
                         <span className="muted">
                           {lineup.includes(p.id) ? 'Titular' : 'Reserva'}
                         </span>

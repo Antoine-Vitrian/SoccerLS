@@ -153,9 +153,11 @@ export function Pitch({
   dropSlot,
   awayKit = false,
   unavailableMap,
+  showRoles = false,
 }: {
   team: Team
   slots: Slot[]
+  showRoles?: boolean
   field?: FieldPlayer[]
   interactive?: boolean
   selected?: number | null
@@ -229,7 +231,22 @@ export function Pitch({
                 )}
                 {!!entry?.yellow && <i className="yellow-dot" />}
               </span>
-              {player?.captain && <i className="captain-dot">C</i>}
+                {player?.captain && <i className="captain-dot">C</i>}
+                {showRoles && !!player?.penalty_order && (
+                  <i className="penalty-dot" title={`${player.penalty_order}ª opção de pênalti`}>
+                    P{player.penalty_order}
+                  </i>
+                )}
+                {showRoles && player?.free_kick_taker && (
+                  <i className="free-kick-dot" title="Batedor de falta">
+                    F
+                  </i>
+                )}
+                {showRoles && player?.corner_taker && (
+                  <i className="corner-dot" title="Batedor de escanteio">
+                    E
+                  </i>
+                )}
               {unavailableReason && (
                 <i className="injury-dot" title={unavailableReason} aria-label={unavailableReason}>
                   +

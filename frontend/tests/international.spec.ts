@@ -20,7 +20,9 @@ test('nationality selection and national call-ups share athletes with their club
   await page.getByLabel('País da seleção', { exact: true }).fill('Portugal')
   await expect(page.getByLabel('Nome do time', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Seleção de Portugal', { exact: true })).toBeVisible()
-  await page.getByLabel('Sigla', { exact: true }).fill('POR')
+  await expect(page.getByLabel('Sigla', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('Cidade', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Sigla padrão:')).toContainText('POR')
   await expect(page.locator('.team-save-state')).toHaveText('Salvo')
   await page.getByRole('tab', { name: 'Elenco', exact: true }).click()
   await page.getByRole('button', { name: 'Convocar jogadores', exact: true }).click()
@@ -43,8 +45,11 @@ test('nationality selection and national call-ups share athletes with their club
     .getByText(athlete.name, { exact: true })
     .click()
   await page.locator('.pitch-player').nth(9).click()
-  await page.getByLabel('Capitão', { exact: true }).selectOption(athlete.id)
-  await page.getByLabel('1ª opção de pênalti', { exact: true }).selectOption(athlete.id)
+  await page.getByRole('tab', { name: 'Táticas', exact: true }).click()
+  await page.getByRole('button', { name: 'Capitão', exact: true }).click()
+  await page.getByRole('option', { name: `99 · ${athlete.name}`, exact: true }).click()
+  await page.getByRole('button', { name: 'Pênaltis', exact: true }).click()
+  await page.getByRole('option', { name: `99 · ${athlete.name}`, exact: true }).click()
   await expect(page.locator('.team-save-state')).toHaveText('Salvo')
   const saved: Team[] = (await (await page.request.get('/api/bootstrap')).json()).teams
   const national = saved.find((t) => t.name === 'Seleção de Portugal')!
@@ -75,10 +80,68 @@ test('nationality selection and national call-ups share athletes with their club
     .toBeTruthy()
   await page.screenshot({ path: info.outputPath('callups-mobile.png'), fullPage: true })
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/#teams/new')
+  await page.getByLabel('Tipo de equipe', { exact: true }).selectOption('national')
+  await page.getByLabel('País da seleção', { exact: true }).fill('Portugal')
+  await expect(page.getByRole('alert')).toContainText('Cada país tem apenas uma seleção.')
+  await expect(page.getByRole('link', { name: 'Abrir seleção existente' })).toBeVisible()
+  await page.waitForTimeout(700)
+  const afterDuplicate: Team[] = (await (await page.request.get('/api/bootstrap')).json()).teams
+  expect(afterDuplicate.filter((t) => t.kind === 'national')).toHaveLength(1)
   await page.goto('/#teams')
   await page.getByLabel('Filtrar equipes por tipo').selectOption('national')
   await expect(page.locator('.team-card')).toHaveCount(1)
   expect(errors).toEqual([])
+})
+
+test('deleting a club or a national team always asks for confirmation', async ({ page }) => {
+  const club = await (
+    await page.request.post('/api/teams', {
+      data: { name: 'Clube Temporário', short_name: 'TMP', country: 'Brasil' },
+    })
+  ).json()
+  const national = await (
+    await page.request.post('/api/teams', {
+      data: { name: 'Seleção de Uruguai', short_name: 'URU', kind: 'national', country: 'Uruguai' },
+    })
+  ).json()
+
+  await page.goto('/#teams')
+  await page.getByRole('button', { name: `Excluir ${club.name}`, exact: true }).click()
+  const clubDialog = page.getByRole('dialog', { name: 'Excluir este time?' })
+  await expect(clubDialog).toBeVisible()
+  await clubDialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await expect(clubDialog).toHaveCount(0)
+  let teams: Team[] = (await (await page.request.get('/api/bootstrap')).json()).teams
+  expect(teams.some((t) => t.id === club.id)).toBeTruthy()
+
+  await page.getByRole('button', { name: `Excluir ${club.name}`, exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Excluir este time?' })
+    .getByRole('button', { name: 'Excluir time', exact: true })
+    .click()
+  await expect(page.getByRole('heading', { name: club.name, exact: true })).toHaveCount(0)
+  teams = (await (await page.request.get('/api/bootstrap')).json()).teams
+  expect(teams.some((t) => t.id === club.id)).toBeFalsy()
+
+  await page.goto(`/#teams/${national.id}`)
+  await page.getByRole('button', { name: 'Excluir seleção', exact: true }).click()
+  const nationalDialog = page.getByRole('dialog', { name: 'Excluir esta seleção?' })
+  await expect(nationalDialog).toBeVisible()
+  await nationalDialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await expect(nationalDialog).toHaveCount(0)
+  teams = (await (await page.request.get('/api/bootstrap')).json()).teams
+  expect(teams.some((t) => t.id === national.id)).toBeTruthy()
+
+  await page.getByRole('button', { name: 'Excluir seleção', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Excluir esta seleção?' })
+    .getByRole('button', { name: 'Excluir seleção', exact: true })
+    .click()
+  await expect(page).toHaveURL(/#teams$/)
+  teams = (await (await page.request.get('/api/bootstrap')).json()).teams
+  expect(teams.some((t) => t.id === national.id)).toBeFalsy()
 })
 
 test('continental preset creates home-and-away ties, shows aggregates and reaches a neutral final', async ({

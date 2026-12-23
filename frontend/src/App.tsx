@@ -29,10 +29,12 @@ import {
   ListOrdered,
   LogIn,
   LogOut,
+  Trash2,
 } from 'lucide-react'
 import { api } from './api'
 import { Crest, Empty, Fixture, Modal } from './components'
 import TeamEditor from './TeamEditor'
+import DeleteTeamDialog from './DeleteTeamDialog'
 import MatchCenter from './MatchCenter'
 import Statistics from './SeasonStatistics'
 import Standings from './Standings'
@@ -631,6 +633,10 @@ export default function App() {
                     teams={data.teams}
                     onEdit={(id) => go(`teams/${id}`)}
                     onNew={() => requireLogin(() => go('teams/new'))}
+                    onDeleted={async (team) => {
+                      await load()
+                      notify(team.kind === 'national' ? 'Seleção excluída.' : 'Time excluído.')
+                    }}
                   />
                 )
               ) : page === 'match' ? (
@@ -1104,14 +1110,18 @@ function Teams({
   teams,
   onEdit,
   onNew,
+  onDeleted,
 }: {
   teams: Team[]
   onEdit: (id: number) => void
   onNew: () => void
+  onDeleted: (team: Team) => Promise<void>
 }) {
+  const { requireLogin } = useAuth()
   const [query, setQuery] = useState('')
   const [country, setCountry] = useState('')
   const [kind, setKind] = useState('')
+  const [removing, setRemoving] = useState<Team | null>(null)
   const filtered = teams.filter(
     (t) =>
       normalize(`${t.name} ${t.city}`).includes(normalize(query)) &&
@@ -1228,13 +1238,24 @@ function Teams({
                     </>
                   )}
                 </span>
-                <button
-                  className="button button-small button-secondary"
-                  onClick={() => onEdit(t.id)}
-                >
-                  Gerenciar
-                  <ArrowUpRight size={14} />
-                </button>
+                <div className="team-card-actions">
+                  <button
+                    type="button"
+                    className="icon-button danger"
+                    aria-label={`Excluir ${t.name}`}
+                    title={t.kind === 'national' ? 'Excluir seleção' : 'Excluir time'}
+                    onClick={() => requireLogin(() => setRemoving(t))}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                  <button
+                    className="button button-small button-secondary"
+                    onClick={() => onEdit(t.id)}
+                  >
+                    Gerenciar
+                    <ArrowUpRight size={14} />
+                  </button>
+                </div>
               </div>
             </article>
           )
@@ -1253,6 +1274,17 @@ function Teams({
       </div>
       {!filtered.length && query && (
         <Empty title="Nenhum time por aqui" text="Tente buscar outro nome ou cidade." />
+      )}
+      {removing && (
+        <DeleteTeamDialog
+          team={removing}
+          onClose={() => setRemoving(null)}
+          onDeleted={async () => {
+            const team = removing
+            setRemoving(null)
+            await onDeleted(team)
+          }}
+        />
       )}
     </>
   )

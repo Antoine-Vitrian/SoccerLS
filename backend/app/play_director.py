@@ -158,6 +158,14 @@ def reconstruct(simulation, teams, seed=None, start=0):
             target = target or ball
             return min(candidates, key=lambda p: distance(positions[p['id']], target) + rng.uniform(0, 3))['id']
 
+        def designated(team_side, role):
+            roster = {p['id']: p for p in tactics[team_side].get('players', [])}
+            return next((p['id'] for p in fields[team_side] if p['id'] in active[team_side] and roster.get(p['id'], {}).get(role)), None)
+
+        def set_piece_taker(team_side, role, fallback):
+            chosen = designated(team_side, role)
+            return chosen if chosen else fallback
+
         def closest(team_side, point, exclude=()):
             candidates = [p for p in fields[team_side] if p['slot'] and p['id'] not in exclude and p['id'] in positions]
             if not candidates:
@@ -771,12 +779,27 @@ def reconstruct(simulation, teams, seed=None, start=0):
                 if recipient in positions:
                     positions[recipient] = dict(spot_now)
                     poses[recipient][-1] = dict(spot_now)
-            restart = {'kind':'free_kick','team_id':ids[awarded],'taker_id':recipient}
+            taker = set_piece_taker(awarded, 'free_kick_taker', recipient)
+            if taker and taker != recipient and taker in positions:
+                positions[taker] = dict(ball)
+                poses[taker][-1] = dict(ball)
+                carrier = taker
+                ball = {**ball, 'player_id': taker}
+            restart = {'kind':'free_kick','team_id':ids[awarded],'taker_id':taker}
             phase = 'Impedimento'
         elif kind in {'foul','yellow','red'}:
             recipient = stage_contact(side, primary.get('player_id'), bool(primary.get('in_box')), primary.get('spot'),
                                       'Falta · o jogo para para a cobrança')
-            restart = {'kind':'free_kick','team_id':ids[side],'taker_id':recipient}
+            taker = set_piece_taker(side, 'free_kick_taker', recipient)
+            if taker and taker != recipient and taker in positions:
+                positions[taker] = {'x': ball['x'], 'y': ball['y']}
+                poses[taker][-1] = dict(positions[taker])
+                if recipient in positions:
+                    positions[recipient] = {'x': clamp(ball['x'] - attack_sign(side, minute) * 2.4), 'y': ball['y']}
+                    poses[recipient][-1] = dict(positions[recipient])
+                carrier = taker
+                ball = {**ball, 'player_id': taker}
+            restart = {'kind':'free_kick','team_id':ids[side],'taker_id':taker}
             phase = 'Falta marcada' if kind == 'foul' else 'Cartão e cobrança de falta'
             card = next((e for e in reversed(current_events) if e['type'] in {'yellow','red'} and e.get('team_id') == primary.get('team_id')), None)
             if card:
@@ -833,7 +856,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
                 behind_goal = {'x':goal_x,'y':30. if ball['y'] < 50 else 70.}
                 step('parry' if kind=='save' else 'deflection','Goleiro espalma pela linha de fundo' if kind=='save' else 'Desvio para escanteio',behind_goal,team_side=side,duration=.6)
                 point={'x':98.7 if direction==1 else 1.3,'y':1.3 if ball['y']<50 else 98.7}
-                taker=closest(side, point) or pick(side, target=point)
+                taker=set_piece_taker(side, 'corner_taker', closest(side, point) or pick(side, target=point))
                 if taker in positions:
                     positions[taker] = dict(point)
                 step('corner_setup','Jogadores ocupam a área para o escanteio',point,team_side=side,target=taker,setup='corner',duration=1.8)
@@ -841,7 +864,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
                 phase='Defesa para escanteio' if kind=='save' else 'Escanteio · equipes na área'
         elif kind=='corner':
             point={'x':98.7 if direction==1 else 1.3,'y':rng.choice([1.3,98.7])}
-            taker=closest(side, point) or pick(side, target=point)
+            taker=set_piece_taker(side, 'corner_taker', closest(side, point) or pick(side, target=point))
             if taker in positions:
                 positions[taker] = dict(point)
             step('corner_setup','Equipes se posicionam para o escanteio',point,team_side=side,target=taker,setup='corner',duration=1.8)
@@ -899,7 +922,13 @@ def reconstruct(simulation, teams, seed=None, start=0):
             awarded = 1-ids.index(late_foul['team_id'])
             recipient = stage_contact(awarded, late_foul.get('player_id'), bool(late_foul.get('in_box')), late_foul.get('spot'),
                                       'Falta · bola para a cobrança adversária')
-            restart={'kind':'free_kick','team_id':ids[awarded],'taker_id':recipient}
+            taker = set_piece_taker(awarded, 'free_kick_taker', recipient)
+            if taker and taker != recipient and taker in positions:
+                positions[taker] = {'x': ball['x'], 'y': ball['y']}
+                poses[taker][-1] = dict(positions[taker])
+                carrier = taker
+                ball = {**ball, 'player_id': taker}
+            restart={'kind':'free_kick','team_id':ids[awarded],'taker_id':taker}
             phase='Falta marcada · jogo interrompido'
         if minute==45 and not primary:
             phase='Intervalo'

@@ -490,3 +490,19 @@ def test_open_play_keeps_the_block_compact_and_attackers_onside(client):
             assert min(player['x'] for player in frame['fields'][0] if player['slot']) >= line - 1.5
     assert spreads and sum(spreads) / len(spreads) < 48
 
+
+def test_designated_free_kick_and_corner_takers_take_the_set_piece(client):
+    teams = copy.deepcopy(client.get('/api/bootstrap').json()['teams'][:2])
+    free_kick = teams[0]['lineup'][5]
+    corner = teams[0]['lineup'][6]
+    for player in teams[0]['players']:
+        player['free_kick_taker'] = player['id'] == free_kick
+        player['corner_taker'] = player['id'] == corner
+    foul = scene(teams, [{'minute': 1, 'type': 'foul', 'team_id': teams[1]['id'], 'player_id': teams[1]['lineup'][4]}], count=3)['frames']
+    assert foul[1]['tracking']['restart']['taker_id'] == free_kick
+    assert foul[2]['tracking']['actions'][0]['from_id'] == free_kick
+    corner_frames = scene(teams, [{'minute': 1, 'type': 'corner', 'team_id': teams[0]['id']}], count=4)['frames']
+    assert corner_frames[1]['tracking']['restart']['taker_id'] == corner
+    delivered = next(action for action in corner_frames[3]['tracking']['actions'] if action['kind'] == 'corner')
+    assert delivered['from_id'] == corner
+

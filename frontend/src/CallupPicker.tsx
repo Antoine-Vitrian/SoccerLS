@@ -57,7 +57,7 @@ export default function CallupPicker({
           ? Array.from({ length: 99 }, (_, i) => i + 1).find((n) => !used.has(n))!
           : p.number
         used.add(number)
-        return { ...p, number, captain: false, penalty_order: 0 }
+        return { ...p, number, captain: false, penalty_order: 0, free_kick_taker: false, corner_taker: false }
       })
     onSelect(called)
   }

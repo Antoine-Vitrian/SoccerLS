@@ -63,12 +63,13 @@ test('pausa, substitui manualmente, muda formação e preserva tudo ao recarrega
     'aria-label',
     new RegExp(after.home.name),
   )
-  await page.getByRole('tab', { name: 'Visão geral', exact: true }).click()
+  await page.getByRole('tab', { name: 'Estatísticas', exact: true }).click()
   const bars = page.locator('.comparison-bar').first()
   const colors = await bars
     .locator('i')
     .evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).backgroundColor))
   expect(colors[0]).not.toBe(colors[1])
+  await page.getByRole('tab', { name: 'Visão geral', exact: true }).click()
   await page.getByRole('button', { name: 'Continuar', exact: true }).click()
   await page.getByRole('button', { name: 'Ir ao resultado', exact: true }).click()
   await expect(page.getByText('Resultado confirmado', { exact: true })).toBeVisible()
@@ -142,7 +143,8 @@ test('pênaltis têm câmera própria, preparação sem revelar resultado e plac
   const scene = page.locator('.penalty-broadcast')
   await expect(scene).toHaveAttribute('data-stage', 'setup')
   await expect(scene.locator('.penalty-stadium')).toBeVisible()
-  await expect(scene.locator('.penalty-scorecard i')).toHaveCount(10)
+  await expect(scene.locator('.shootout-board')).toBeVisible()
+  await expect(scene.locator('.shootout-round')).toHaveCount(0)
   await expect(scene.locator('.penalty-result')).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('penalty-desktop.png'), fullPage: true })
   fixture.minute = 97
@@ -163,7 +165,8 @@ test('pênaltis têm câmera própria, preparação sem revelar resultado e plac
     kick: fixture.frame!.tracking!.penalty!,
   })
   await expect(scene).toHaveAttribute('data-stage', 'result')
-  await expect(scene.locator('.penalty-scorecard i.scored')).toHaveCount(1)
+  await expect(scene.locator('.shootout-mark.scored')).toHaveCount(1)
+  await expect(scene.locator('.shootout-kick-home')).toContainText(home.players[9].name)
   await expect(scene.locator('.penalty-impact')).toHaveAttribute('data-outcome', 'goal')
   await expect(scene.locator('.penalty-contestants')).toContainText('Esquerda · alto')
   await expect(scene.locator('.penalty-contestants')).toContainText('Pulou à direita')

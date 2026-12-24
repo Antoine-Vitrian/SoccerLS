@@ -67,7 +67,11 @@ export function playerEvents(events: MatchEvent[], teamId: number, playerId: str
     injury: own.find((e) => e.type === 'injury'),
   }
 }
-export const matchMinute = (minute: number) => (minute > 90 ? `90+${minute - 90}′` : `${minute}′`)
+export function matchMinute(minute: number, firstHalfAdded = 0) {
+  if (minute > 45 && minute <= 45 + firstHalfAdded) return `45+${minute - 45}′`
+  const clock = minute > 45 + firstHalfAdded ? minute - firstHalfAdded : minute
+  return clock > 90 ? `90+${clock - 90}′` : `${clock}′`
+}
 
 export function PlayerMarkers({
   events,
@@ -85,8 +89,8 @@ export function PlayerMarkers({
         <span
           className="kit-marker marker-goal"
           role="img"
-          aria-label={`${info.goals.length} gol(s), ${info.goals.map((e) => matchMinute(e.minute)).join(', ')}`}
-          title={`Gols: ${info.goals.map((e) => matchMinute(e.minute)).join(', ')}`}
+          aria-label={`${info.goals.length} gol(s), ${info.goals.map((e) => matchMinute(e.minute, e.first_half_added)).join(', ')}`}
+          title={`Gols: ${info.goals.map((e) => matchMinute(e.minute, e.first_half_added)).join(', ')}`}
         >
           <FootballIcon size={15} />
           {info.goals.length > 1 && <b>{info.goals.length}</b>}
@@ -97,7 +101,7 @@ export function PlayerMarkers({
           className="kit-marker marker-yellow"
           role="img"
           aria-label={`${info.yellow.length} cartão(ões) amarelo(s)`}
-          title={`Amarelo: ${info.yellow.map((e) => matchMinute(e.minute)).join(', ')}`}
+          title={`Amarelo: ${info.yellow.map((e) => matchMinute(e.minute, e.first_half_added)).join(', ')}`}
         >
           <CardIcon double={info.yellow.length > 1} />
         </span>
@@ -107,7 +111,7 @@ export function PlayerMarkers({
           className="kit-marker marker-red"
           role="img"
           aria-label={info.red.second_yellow ? 'Expulso pelo segundo amarelo' : 'Cartão vermelho'}
-          title={`Expulso aos ${matchMinute(info.red.minute)}${info.red.second_yellow ? ' · Segundo amarelo' : ''}`}
+          title={`Expulso aos ${matchMinute(info.red.minute, info.red.first_half_added)}${info.red.second_yellow ? ' · Segundo amarelo' : ''}`}
         >
           <CardIcon red />
         </span>
@@ -116,8 +120,8 @@ export function PlayerMarkers({
         <span
           className="kit-marker marker-in"
           role="img"
-          aria-label={`Entrou aos ${matchMinute(info.entered.minute)}`}
-          title={`Entrou aos ${matchMinute(info.entered.minute)}`}
+          aria-label={`Entrou aos ${matchMinute(info.entered.minute, info.entered.first_half_added)}`}
+          title={`Entrou aos ${matchMinute(info.entered.minute, info.entered.first_half_added)}`}
         >
           <ArrowUpRight size={14} />
         </span>
@@ -126,8 +130,8 @@ export function PlayerMarkers({
         <span
           className="kit-marker marker-out"
           role="img"
-          aria-label={`Saiu aos ${matchMinute(info.left.minute)}`}
-          title={`Saiu aos ${matchMinute(info.left.minute)}`}
+          aria-label={`Saiu aos ${matchMinute(info.left.minute, info.left.first_half_added)}`}
+          title={`Saiu aos ${matchMinute(info.left.minute, info.left.first_half_added)}`}
         >
           <ArrowDownLeft size={14} />
         </span>
@@ -137,7 +141,7 @@ export function PlayerMarkers({
           className="kit-marker marker-injury"
           role="img"
           aria-label="Saiu lesionado"
-          title={`Lesão aos ${matchMinute(info.injury.minute)}`}
+          title={`Lesão aos ${matchMinute(info.injury.minute, info.injury.first_half_added)}`}
         >
           <HeartPulse size={13} />
         </span>

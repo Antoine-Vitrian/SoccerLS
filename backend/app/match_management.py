@@ -73,6 +73,6 @@ def apply_changes(conn, match, payload):
     first = conn.execute('SELECT home_score,away_score FROM matches WHERE id=?', (match.get('first_leg_id'),)).fetchone() if match.get('first_leg_id') else None
     aggregate = [first['away_score'], first['home_score']] if first else None
     deciding = match['stage'] in {'knockout', 'third_place'} and match['leg'] == match['leg_count']
-    result = simulate(*teams, seed=secrets.randbits(64), rules=settings_for(conn, match['league_id']), knockout=deciding, aggregate=aggregate, neutral=bool(match['neutral']), resume={'minute': minute, 'frames': history, 'events': events, 'regular_duration': regular_duration})
+    result = simulate(*teams, seed=secrets.randbits(64), rules=settings_for(conn, match['league_id']), knockout=deciding, aggregate=aggregate, neutral=bool(match['neutral']), resume={'minute': minute, 'frames': history, 'events': events, 'regular_duration': regular_duration, 'first_half_added': simulation.get('first_half_added', 0)})
     shootout = result['shootout'] or [None, None]
     conn.execute('UPDATE matches SET simulation=?, events=?, duration=?, winner_id=?, shootout_home=?, shootout_away=?, player_ratings=? WHERE id=?', (json.dumps(result, ensure_ascii=False), json.dumps(result['events'], ensure_ascii=False), result['duration'], result['winner_id'] if match['stage'] != 'knockout' or deciding else None, *shootout, json.dumps(result['player_ratings'], ensure_ascii=False), match['id']))

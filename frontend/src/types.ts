@@ -61,6 +61,7 @@ export type Bootstrap = {
   positions: string[]
 }
 export type MatchSummary = {
+  first_half_added?: number
   first_leg_id?: number | null
   leg?: number
   leg_count?: number
@@ -205,6 +206,9 @@ export type League = CompetitionSettings & {
   discipline: (Availability & { team_id: number })[]
 }
 export type MatchEvent = {
+  first_half_added?: number
+  added_minutes?: number
+  period?: number
   minute: number
   type: string
   team_id: number | null

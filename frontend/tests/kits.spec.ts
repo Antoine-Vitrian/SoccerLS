@@ -6,8 +6,8 @@ test('personaliza e salva dois uniformes independentes no computador e celular',
   await page.goto('/')
   await page.getByRole('link', { name: 'Times e elencos' }).click()
   await page.getByRole('button', { name: 'Novo time', exact: true }).click()
-  await page.getByLabel('Nome do time', { exact: true }).fill('Clube dos Uniformes')
-  await page.getByLabel('Sigla', { exact: true }).fill('UNI')
+  await page.getByLabel('Nome completo', { exact: true }).fill('Clube dos Uniformes')
+  await page.getByLabel('Nome curto', { exact: true }).fill('Uniformes')
   const models = page.getByRole('group', { name: 'Modelos do uniforme 1', exact: true })
   await expect(models.getByRole('button')).toHaveCount(10)
   for (const button of await models.getByRole('button').all()) {

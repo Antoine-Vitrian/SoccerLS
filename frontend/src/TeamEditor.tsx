@@ -21,18 +21,31 @@ import TeamStats from './TeamStats'
 import { attackStrategies, defenseStrategies, normalize } from './competitionUtils'
 import { Crest, Modal, Pitch, Empty } from './components'
 import type { Bootstrap, Player, Team } from './types'
-import CountrySelect, { countries, countryCode, nationalCountryKey } from './CountrySelect'
+import CountrySelect, { countryCode, nationalCountryKey } from './CountrySelect'
 import CallupPicker from './CallupPicker'
 import PlayerTable from './PlayerTable'
-import TeamKits, { teamKit } from './TeamKits'
+import TeamKits, { Shirt, teamKit } from './TeamKits'
 import useLineupDrag from './useLineupDrag'
 import { positionRating } from './positionFit'
 import TacticGuide from './TacticGuide'
 import LineupRoles from './LineupRoles'
+import './roles.css'
 import StaffCards from './StaffCards'
 import DeleteTeamDialog from './DeleteTeamDialog'
 
-const nationalName = (country: string) => `Seleção de ${country.trim() || 'Brasil'}`
+const nationalName = (country: string) => `Seleção de ${country.trim()}`
+
+const withNationalIdentity = (team: Team): Team => {
+  if (team.kind !== 'national') return team
+  const country = team.country.trim()
+  if (!country) return { ...team, name: '', short_name: '', city: '' }
+  return {
+    ...team,
+    name: nationalName(country),
+    short_name: countryCode(country),
+    city: '',
+  }
+}
 
 const blankTeam = (): Team => ({
   kind: 'club',
@@ -40,7 +53,7 @@ const blankTeam = (): Team => ({
   name: '',
   short_name: '',
   city: '',
-  country: 'Brasil',
+  country: '',
   stadium: '',
   coach: '',
   assistant_coach: '',
@@ -69,7 +82,7 @@ const blankPlayer = (players: Player[]): Player => ({
   free_kick_taker: false,
   corner_taker: false,
   foot: 'Direito',
-  nationality: 'Brasil',
+  nationality: '',
 })
 
 export default function TeamEditor({
@@ -87,13 +100,7 @@ export default function TeamEditor({
 }) {
   const { user, requireLogin } = useAuth()
   const [team, setTeam] = useState<Team>(() => {
-    const next = structuredClone(initial || blankTeam())
-    if (next.kind === 'national') {
-      next.name = nationalName(next.country)
-      next.short_name = countryCode(next.country)
-      next.city = ''
-    }
-    return next
+    return withNationalIdentity(structuredClone(initial || blankTeam()))
   })
   const [tab, setTab] = useState('club')
   const [editing, setEditing] = useState<Player | null>(null)
@@ -126,21 +133,7 @@ export default function TeamEditor({
     )
   const update = (values: Partial<Team>) =>
     setTeam((t) => {
-      const next = { ...t, ...values }
-      if (next.kind === 'national') {
-        if (
-          t.kind !== 'national' &&
-          values.kind === 'national' &&
-          !next.players.length &&
-          nationalFor(next.country, next.id)
-        ) {
-          const free = countries.find((country) => !nationalFor(country, next.id))
-          if (free) next.country = free
-        }
-        next.name = nationalName(next.country)
-        next.short_name = countryCode(next.country)
-        next.city = ''
-      }
+      const next = withNationalIdentity({ ...t, ...values })
       latestTeam.current = next
       return next
     })
@@ -166,7 +159,11 @@ export default function TeamEditor({
       const current = latestTeam.current.id
         ? latestTeam.current
         : { ...latestTeam.current, id: 0 }
-      if (current.name.trim().length < 2 || current.short_name.trim().length < 2) {
+      if (
+        current.name.trim().length < 2 ||
+        current.short_name.trim().length < 2 ||
+        current.country.trim().length < 2
+      ) {
         setSaveState(current.id ? 'pending' : 'idle')
         return
       }
@@ -217,6 +214,7 @@ export default function TeamEditor({
       ) &&
       latestTeam.current.name.trim().length >= 2 &&
       latestTeam.current.short_name.trim().length >= 2 &&
+      latestTeam.current.country.trim().length >= 2 &&
       payloadOf(latestTeam.current) !== savedPayload.current
     ) {
       await save()
@@ -224,7 +222,11 @@ export default function TeamEditor({
   }
   useEffect(() => {
     if (!user || deleted.current) return
-    if (team.name.trim().length < 2 || team.short_name.trim().length < 2) {
+    if (
+      team.name.trim().length < 2 ||
+      team.short_name.trim().length < 2 ||
+      team.country.trim().length < 2
+    ) {
       setSaveState(team.id ? 'pending' : 'idle')
       return
     }
@@ -399,8 +401,10 @@ export default function TeamEditor({
           <h2>{team.name || 'Seu novo clube'}</h2>
           <p>
             {team.kind === 'national'
-              ? `${team.country || 'País'} · ${team.short_name || countryCode(team.country)}`
-              : team.city || 'Cidade do clube'}{' '}
+              ? `${team.country.trim() || 'País'}${team.short_name ? ` · ${team.short_name}` : ''}`
+              : team.short_name
+                ? `${team.short_name}${team.city ? ` · ${team.city}` : ''}`
+                : team.city || 'Cidade do clube'}{' '}
             <span className="dot-sep">·</span> {team.formation}{' '}
             <span className="dot-sep">·</span> {team.mentality}
           </p>
@@ -456,7 +460,7 @@ export default function TeamEditor({
                 <p>
                   {team.kind === 'national'
                     ? 'A seleção leva o nome do país.'
-                    : 'Um nome para a torcida chamar de seu.'}
+                    : 'Nome completo oficial e nome curto para placares, tabelas e transmissões.'}
                 </p>
               </div>
             </div>
@@ -484,11 +488,13 @@ export default function TeamEditor({
                   País da seleção
                   <CountrySelect
                     label="País da seleção"
+                    placeholder="Selecione o país"
                     value={team.country}
                     onChange={(country) => update({ country })}
                   />
                   <small className="help-text">
-                    Sigla padrão: <b>{team.short_name || countryCode(team.country)}</b>
+                    Sigla padrão:{' '}
+                    <b>{team.short_name || (team.country.trim() ? countryCode(team.country) : '—')}</b>
                   </small>
                 </label>
               )}
@@ -501,25 +507,33 @@ export default function TeamEditor({
               )}
               {team.kind !== 'national' && (
                 <label className="span-2">
-                  Nome do time
+                  Nome completo
                   <input
+                    aria-label="Nome completo"
                     value={team.name}
                     maxLength={60}
-                    placeholder="Ex.: Aurora Futebol Clube"
+                    placeholder="Ex.: Sociedade Esportiva Palmeiras"
                     onChange={(e) => update({ name: e.target.value })}
                   />
+                  <small className="help-text">
+                    Nome oficial do clube, usado em cadastros e telas com mais espaço.
+                  </small>
                 </label>
               )}
               {team.kind !== 'national' && (
                 <>
                   <label>
-                    Sigla
+                    Nome curto
                     <input
+                      aria-label="Nome curto"
                       value={team.short_name}
-                      maxLength={4}
-                      placeholder="AUR"
-                      onChange={(e) => update({ short_name: e.target.value.toUpperCase() })}
+                      maxLength={24}
+                      placeholder="Ex.: Palmeiras"
+                      onChange={(e) => update({ short_name: e.target.value })}
                     />
+                    <small className="help-text">
+                      Como o time aparece em jogos, classificação e estatísticas.
+                    </small>
                   </label>
                   <label>
                     Cidade
@@ -546,6 +560,7 @@ export default function TeamEditor({
                   País do clube
                   <CountrySelect
                     label="País do clube"
+                    placeholder="Selecione o país"
                     value={team.country}
                     onChange={(country) => update({ country })}
                   />
@@ -628,7 +643,7 @@ export default function TeamEditor({
                 className="button button-primary button-small"
                 disabled={team.players.length >= 50}
                 onClick={() =>
-                  setEditing({ ...blankPlayer(team.players), nationality: team.country })
+                  setEditing(blankPlayer(team.players))
                 }
               >
                 <Plus size={15} />
@@ -668,7 +683,7 @@ export default function TeamEditor({
               <button
                 className="button button-secondary"
                 onClick={() =>
-                  setEditing({ ...blankPlayer(team.players), nationality: team.country })
+                  setEditing(blankPlayer(team.players))
                 }
               >
                 <Plus size={16} />
@@ -855,9 +870,9 @@ export default function TeamEditor({
       {editing && (
         <PlayerForm
           key={editing.id}
+          team={team}
           initial={editing}
           positions={data.positions}
-          country={team.kind === 'national' ? team.country : undefined}
           players={team.players}
           onClose={() => setEditing(null)}
           onSave={savePlayer}
@@ -923,18 +938,18 @@ export default function TeamEditor({
 }
 
 function PlayerForm({
+  team,
   initial,
   positions,
   onClose,
   onSave,
-  country,
   players,
 }: {
+  team: Team
   initial: Player
   positions: string[]
   onClose: () => void
   onSave: (player: Player) => void
-  country?: string
   players: Player[]
 }) {
   const [player, setPlayer] = useState(initial)
@@ -982,6 +997,13 @@ function PlayerForm({
       setError('Esse número de camisa já está em uso. Escolha outro número.')
       return
     }
+    if (
+      team.kind === 'national' &&
+      normalize(player.nationality.trim()) !== normalize(team.country.trim())
+    ) {
+      setError(`Escolha a nacionalidade de ${team.country}.`)
+      return
+    }
     setError('')
     onSave({
       ...player,
@@ -1006,7 +1028,14 @@ function PlayerForm({
           </p>
         )}
         <div className="player-form-top">
-          <div className="player-avatar">{numbers.number || '—'}</div>
+          <span
+            className={`role-kit player-form-kit ${player.position === 'GOL' ? 'is-gk' : ''}`}
+            style={{ ['--team-color' as string]: team.color }}
+            aria-hidden="true"
+          >
+            {player.position === 'GOL' ? null : <Shirt kit={teamKit(team)} />}
+            <b>{numbers.number || '—'}</b>
+          </span>
           <div>
             <span className="eyebrow">HABILIDADE GERAL</span>
             <div className="ability-display">
@@ -1108,7 +1137,8 @@ function PlayerForm({
             Nacionalidade
             <CountrySelect
               label="Nacionalidade"
-              disabled={linked || !!country}
+              disabled={linked}
+              placeholder="Selecione um país"
               value={player.nationality}
               onChange={(nationality) => update({ nationality })}
             />

@@ -185,9 +185,11 @@ def test_attack_builds_over_time_and_conceding_team_restarts_at_center(client, m
     assert tracking['actions'][0]['team_id'] == teams[1-attacker]['id']
     assert tracking['actions'][0]['kind'] == 'kickoff'
     assert 0 < tracking['actions'][0]['distance'] <= 9
-    assert all(2.3 <= f['playback_seconds'] <= 4.0 for f in frames)
-    assert frames[minute]['playback_seconds'] >= 2.2
-    assert walk['playback_seconds'] >= 2.2
+    assert all(
+        f['playback_seconds'] == 1 or f['tracking'].get('event_type') == 'goal' for f in frames
+    )
+    assert frames[minute]['playback_seconds'] == 5.5
+    assert walk['playback_seconds'] == 1
 
 
 def test_foul_right_after_a_goal_does_not_skip_the_walk_back(client):
@@ -460,7 +462,7 @@ def test_foul_and_penalty_need_the_ball_a_nearby_opponent_and_a_teammate(client)
             victim = tracking['player_paths'][foul['to_id']][index + 1]
             offender = tracking['player_paths'][foul['from_id']][index + 1]
             mates = [tracking['player_paths'][player['id']][index + 1] for player in frame['fields'][awarded] if player['slot'] and player['id'] != foul['to_id']]
-            sign = 1 if (awarded == 0) == (frame['minute'] <= 45) else -1
+            sign = 1 if (awarded == 0) == (frame['minute'] <= 45 + game.get('first_half_added', 0)) else -1
             depth = spot['x'] if sign == 1 else 100 - spot['x']
             boxed = depth >= 84 and 20 <= spot['y'] <= 80
             assert distance(victim, spot) <= 3

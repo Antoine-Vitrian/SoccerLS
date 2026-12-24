@@ -270,7 +270,7 @@ def test_clock_pause_resume_reload_speed_and_hidden_future(client, monkeypatch):
     assert started["minute"] == 0 and started["status"] == "live"
     assert all(e["minute"] == 0 for e in started["events"])
     assert "simulation" not in started and "snapshot" not in started
-    assert 2.3 <= started['step_seconds'] <= 4.0
+    assert started['step_seconds'] == 1
     clock[0] += started['step_seconds'] + 0.05
     reloaded = client.get(f"/api/matches/{mid}").json()
     assert reloaded["minute"] == 1

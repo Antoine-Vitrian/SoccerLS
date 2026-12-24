@@ -102,6 +102,11 @@ export function nationalCountryKey(country: string) {
   return countryCodes.get(key) || key
 }
 
+export function isListedCountry(value: string) {
+  const key = normalize(value.trim())
+  return key.length >= 2 && countries.some((country) => normalize(country) === key)
+}
+
 export function countryCode(country: string) {
   const known = countryCodes.get(normalize(country.trim()))
   if (known) return known
@@ -119,11 +124,15 @@ export default function CountrySelect({
   onChange,
   disabled,
   label,
+  placeholder = 'Pesquisar ou inventar um país...',
+  allowCustom = true,
 }: {
   value: string
   onChange: (value: string) => void
   disabled?: boolean
   label: string
+  placeholder?: string
+  allowCustom?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [showAll, setShowAll] = useState(false)
@@ -153,7 +162,7 @@ export default function CountrySelect({
     [normQuery],
   )
 
-  const canCreate = trimmedQuery.length >= 2 && !exactMatch
+  const canCreate = allowCustom && trimmedQuery.length >= 2 && !exactMatch
   const items = useMemo(
     () =>
       canCreate
@@ -282,7 +291,7 @@ export default function CountrySelect({
         minLength={2}
         maxLength={60}
         disabled={disabled}
-        placeholder="Pesquisar ou inventar um país..."
+        placeholder={placeholder}
         value={value}
         onFocus={() => {
           if (disabled) return

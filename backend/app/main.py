@@ -221,7 +221,7 @@ def live_matches():
         for row in conn.execute("SELECT * FROM matches WHERE status='live' ORDER BY id DESC").fetchall():
             game = match_view(conn, dict(row))
             if game["status"] != "live": continue
-            matches.append({**{k: game[k] for k in ("id", "league_id", "minute", "paused", "home_score", "away_score")}, "shootout": game["frame"].get("shootout"), "home": {k: game["home"][k] for k in ("id","name","short_name","color","logo")}, "away": {k: game["away"][k] for k in ("id","name","short_name","color","logo")}})
+            matches.append({**{k: game[k] for k in ("id", "league_id", "minute", "paused", "home_score", "away_score", "first_half_added")}, "shootout": game["frame"].get("shootout"), "home": {k: game["home"][k] for k in ("id","name","short_name","color","logo")}, "away": {k: game["away"][k] for k in ("id","name","short_name","color","logo")}})
         return matches
 
 
@@ -412,5 +412,7 @@ def frontend(path: str):
         # Only serve known public entry points; never resolve arbitrary user paths.
         if path in {"favicon.svg"}:
             return FileResponse(DIST / path)
+        if path in {'audio/crowd-goal.wav', 'audio/crowd-miss.wav'}:
+            return FileResponse(DIST / path, media_type='audio/wav')
         return FileResponse(DIST / "index.html")
     return JSONResponse({"name": "SoccerLS", "message": "Frontend: execute npm run dev na pasta frontend.", "docs": "/docs"})

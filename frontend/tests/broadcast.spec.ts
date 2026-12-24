@@ -125,6 +125,8 @@ test('match shirts identify goals, yellow cards, dismissals and substitutions, i
   await page.getByRole('button', { name: 'Formação', exact: true }).click()
   await expect(page.locator('.arena-player')).toHaveCount(21)
   await expect(page.locator('.floating-score')).toHaveCount(0)
+  // Leave enough scroll space to move the entire scoreboard out of view.
+  await page.setViewportSize({ width: 1440, height: 800 })
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await expect(page.locator('.floating-score')).toBeVisible()
   await expect(page.locator('.floating-score-clock')).toContainText('73')
@@ -132,6 +134,7 @@ test('match shirts identify goals, yellow cards, dismissals and substitutions, i
   await expect(page.locator('.floating-score .crest, .floating-score .crest-image')).toHaveCount(2)
   await page.evaluate(() => window.scrollTo(0, 0))
   await expect(page.locator('.floating-score')).toHaveCount(0)
+  await page.setViewportSize({ width: 1440, height: 1080 })
   const scorerKit = page.getByRole('button', {
     name: `${scorer.name}, camisa ${scorer.number}, ${home.short_name}`,
     exact: true,
@@ -142,6 +145,7 @@ test('match shirts identify goals, yellow cards, dismissals and substitutions, i
   await expect(page.locator('.arena-player .marker-yellow')).toHaveCount(1)
   await expect(page.locator('.arena-player .marker-in')).toHaveCount(1)
   await expect(page.locator('.event-goal')).toHaveCount(4)
+  await expect(page.getByLabel('Todos os lances', { exact: true })).toHaveCount(0)
   await expect(page.locator('.event-substitution .sub-enter')).toContainText(incoming.name)
   await expect(page.locator('.event-substitution .sub-leave')).toContainText(outgoing.name)
   const substitutionTitle = await page.locator('.event-substitution .event-type').boundingBox()
@@ -151,6 +155,8 @@ test('match shirts identify goals, yellow cards, dismissals and substitutions, i
   await expect(page.locator('.selected-player-detail')).toContainText('2 gol(s): 12′, 31′')
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('broadcast-desktop.png'), fullPage: true })
+  await page.getByRole('tab', { name: 'Estatísticas', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Além do placar', exact: true })).toBeVisible()
   await page.getByRole('tab', { name: 'Escalações', exact: true }).click()
   const left = page
     .locator('.roster-group-left .broadcast-player-row')

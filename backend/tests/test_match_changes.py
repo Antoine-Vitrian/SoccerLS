@@ -97,28 +97,27 @@ def test_penalties_have_preparation_and_longer_persistent_clock(client, monkeypa
             assert detail['shot_lane'] == detail['keeper_lane']
         if detail['outcome'] == 'goal':
             assert detail['shot_lane'] != detail['keeper_lane']
-        assert frame['playback_seconds'] == 6
-        assert result['frames'][shot['minute']]['playback_seconds'] == 3
+        assert frame['playback_seconds'] == 1
+        assert result['frames'][shot['minute']]['playback_seconds'] == 1
     clock = [services.time.time()]
     monkeypatch.setattr(services.time, 'time', lambda: clock[0])
     client.post('/api/matches/1/start')
     minute = ready[0]['minute']
     with db.connection(write=True) as conn:
         conn.execute('UPDATE matches SET simulation=?,duration=?,minute=?,elapsed=?,anchor=?,speed=1 WHERE id=1', (json.dumps(result), result['duration'], minute, minute, clock[0]))
-    clock[0] += 5.5
+    clock[0] += 0.5
     before = client.get('/api/matches/1').json()
     assert before['minute'] == minute
     assert not any('kick' in e for e in before['events'] if e['type'].startswith('shootout'))
-    clock[0] += .6
+    clock[0] += 0.6
     after = client.get('/api/matches/1').json()
     assert after['minute'] == minute + 1
     assert after['events'][-1]['kick'] == after['frame']['tracking']['penalty']
-    # Even 10x playback caps a penalty at 2x, allowing time to read the kick.
     with db.connection(write=True) as conn:
         conn.execute('UPDATE matches SET minute=?,elapsed=?,anchor=?,speed=10 WHERE id=1', (minute, minute, clock[0]))
-    clock[0] += 2.5
+    clock[0] += 0.05
     assert client.get('/api/matches/1').json()['minute'] == minute
-    clock[0] += .6
+    clock[0] += 0.06
     assert client.get('/api/matches/1').json()['minute'] == minute + 1
 
 

@@ -22,7 +22,7 @@ export const defaultCompetition: CompetitionSettings = {
   final_neutral: false,
   name: '',
   scope: 'Nacional',
-  country: 'Brasil',
+  country: '',
   continent: 'América do Sul',
   primary_color: '#638cff',
   secondary_color: '#101d53',

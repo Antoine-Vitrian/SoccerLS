@@ -56,7 +56,7 @@ class Kit(BaseModel):
 class Team(BaseModel):
     kind: Literal["club", "national"] = "club"
     name: str = Field(min_length=2, max_length=60)
-    short_name: str = Field(min_length=2, max_length=4)
+    short_name: str = Field(min_length=2, max_length=24)
     city: str = Field(default="", max_length=80)
     country: str = Field(default="Brasil", min_length=2, max_length=60)
     stadium: str = Field(default="", max_length=80)

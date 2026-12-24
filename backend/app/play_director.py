@@ -36,6 +36,11 @@ def reconstruct(simulation, teams, seed=None, start=0):
     rng = random.Random(f'play:{seed}')
     penalty_rng = random.Random(f'penalty:{seed}')
     ids = [t['id'] for t in teams]
+    halftime = 45 + simulation.get('first_half_added', 0)
+    second_half = halftime + 1
+
+    def sign_for(side, minute):
+        return 1 if (side == 0) == (minute <= halftime) else -1
     events_by_minute = {}
     for event in simulation['events']:
         events_by_minute.setdefault(event['minute'], []).append(event)
@@ -72,7 +77,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
         chance = primary if kind in {'goal','shot','save'} else None
         if kind in {'passing','tackle'} and not penalty_event:
             for ahead in range(minute+1, minute+4):
-                if ahead == 46:
+                if ahead == second_half:
                     break
                 upcoming = events_by_minute.get(ahead, [])
                 incident = max((e for e in upcoming if e['type'] in priority),
@@ -87,19 +92,19 @@ def reconstruct(simulation, teams, seed=None, start=0):
                 break
         if chance:
             side = ids.index(chance['team_id'])
-        direction = attack_sign(side, minute)
+        direction = sign_for(side, minute)
         finish_spot = shot_spot(chance, direction, seed) if chance else None
         # A box foul is prepared like a chance: the ball arrives in the area before the whistle.
         box_target = None
         if kind in {'passing', 'tackle'} and not penalty_event and not chance:
             for ahead in range(minute + 1, minute + 6):
-                if ahead == 46:
+                if ahead == second_half:
                     break
                 upcoming = events_by_minute.get(ahead, [])
                 box_foul = next((e for e in upcoming if e['type'] == 'foul' and e.get('in_box')), None)
                 if box_foul and box_foul.get('restart_team_id') in ids:
                     side = ids.index(box_foul['restart_team_id'])
-                    direction = attack_sign(side, minute)
+                    direction = sign_for(side, minute)
                     hinted = box_foul.get('spot') or {}
                     box_target = {'x': hinted.get('x', 89 if direction == 1 else 11),
                                   'y': hinted.get('y', 50)}
@@ -109,7 +114,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
         # The eventual shooter starts the run before the chance, even if the ball is briefly elsewhere.
         prep = None
         for ahead in range(minute + 1, minute + 7):
-            if ahead == 46:
+            if ahead == second_half:
                 break
             upcoming_shot = next((e for e in events_by_minute.get(ahead, [])
                                   if e['type'] in {'goal', 'shot', 'save'} and not e.get('penalty')), None)
@@ -117,9 +122,9 @@ def reconstruct(simulation, teams, seed=None, start=0):
                 prep = upcoming_shot
                 break
         prep_side = ids.index(prep['team_id']) if prep and prep.get('team_id') in ids else None
-        prep_spot = shot_spot(prep, attack_sign(prep_side, minute), seed) if prep_side is not None else None
+        prep_spot = shot_spot(prep, sign_for(prep_side, minute), seed) if prep_side is not None else None
         finished = any(e['type'] in {'fulltime', 'abandoned'} for e in current_events)
-        opening = minute in {0, 46}
+        opening = minute in {0, second_half}
         restart_kickoff = (pending or {}).get('kind') == 'kickoff'
         reset = opening or restart_kickoff
         # After a goal the teams keep the positions they finished in, then walk back.
@@ -128,7 +133,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
         # The same player starts the next scene where the previous scene ended.
         positions = {}
         for team_side, field in enumerate(fields):
-            own_direction = 1 if (team_side == 0) == (minute <= 45) else -1
+            own_direction = 1 if (team_side == 0) == (minute <= halftime) else -1
             formation = FORMATIONS[tactics[team_side]['formation']]
             for player in field:
                 slot = formation[player['slot']]
@@ -176,12 +181,12 @@ def reconstruct(simulation, teams, seed=None, start=0):
             return math.hypot((a['x']-b['x'])*1.05, (a['y']-b['y'])*.68)
 
         def inside_box(point, attacking_side):
-            sign = attack_sign(attacking_side, minute)
+            sign = sign_for(attacking_side, minute)
             depth = point['x'] if sign == 1 else 100 - point['x']
             return depth >= 84 and 20 <= point['y'] <= 80
 
         def pass_option(team_side, sideways=False):
-            sign = attack_sign(team_side, minute)
+            sign = sign_for(team_side, minute)
             ranked = []
             for player in fields[team_side]:
                 if not player['slot'] or player['id'] == carrier or player['id'] not in positions:
@@ -204,7 +209,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
 
         def corner_marks(attacking_side, point, delivery, taker_id=None):
             """Near post, far post, penalty spot, edge and a short option."""
-            sign = attack_sign(attacking_side, minute)
+            sign = sign_for(attacking_side, minute)
             top = point['y'] < 50
             near_y, far_y = (42., 58.) if top else (58., 42.)
             mouth = 94. if sign == 1 else 6.
@@ -246,7 +251,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
         def keep_onside():
             """Open play stays onside: nobody waits isolated beyond the last defender."""
             for team_side in (0, 1):
-                sign = attack_sign(team_side, minute)
+                sign = sign_for(team_side, minute)
                 line_xs = [positions[p['id']]['x'] for p in fields[1-team_side] if p['slot']]
                 if not line_xs:
                     continue
@@ -259,7 +264,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
 
         def support(team_side, point, set_piece=None):
             """Runs off the ball, defensive pressure, marking and box occupation."""
-            attack_direction = 1 if (team_side == 0) == (minute <= 45) else -1
+            attack_direction = 1 if (team_side == 0) == (minute <= halftime) else -1
             pressing = pick(1-team_side, target=point)
             corner_roles = corner_marks(team_side, point, set_piece == 'corner_delivery') if set_piece in {'corner', 'corner_delivery'} else {}
             throw_roles = {}
@@ -345,7 +350,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
             end = {'x': clamp(point['x'], 0, 100), 'y': clamp(point['y'], 0, 100)}
             receiver_side = own if target_side is None else target_side
             support(receiver_side if action_kind in {'foul', 'offside', 'center_reset'} else own, end, setup)
-            own_direction = 1 if (own == 0) == (minute <= 45) else -1
+            own_direction = 1 if (own == 0) == (minute <= halftime) else -1
             if target in positions:
                 # The player on the ball has to meet it; everyone else stays inside the minute budget.
                 meet = {'x': clamp(end['x'] - (own_direction * 1.2 if action_kind in {'carry', 'pass', 'cross'} else 0)),
@@ -401,14 +406,14 @@ def reconstruct(simulation, teams, seed=None, start=0):
             if receiver and receiver != carrier and landing and in_lane and span(ball, landing) >= 7:
                 landing = dict(positions[receiver])
                 cross = (abs(ball['y']-50) > 20 and abs(landing['y']-50) < 17 and abs(landing['x']-50) > 27)
-                forward = (landing['x'] - ball['x']) * attack_sign(team_side, minute)
+                forward = (landing['x'] - ball['x']) * sign_for(team_side, minute)
                 text = label or ('Cruzamento para a área' if cross else
                                  'Passe em profundidade' if forward >= 12 else
                                  'Toque de lado' if abs(landing['y']-ball['y']) >= 6 else 'Passe curto')
                 step('cross' if cross else 'pass', text, landing, team_side=team_side, source=carrier,
                      target=receiver, duration=1.25)
                 return
-            sign = attack_sign(team_side, minute)
+            sign = sign_for(team_side, minute)
             goal = point or {'x': clamp(ball['x'] + sign * 9, 8, 92), 'y': ball['y']}
             stride = min(reach or 12, max(7., span(ball, goal)))
             landing = approach(ball, goal, stride)
@@ -421,7 +426,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
 
         def build(team_side):
             possession(team_side)
-            sign = attack_sign(team_side, minute)
+            sign = sign_for(team_side, minute)
             style = tactics[team_side].get('attack_strategy')
             progress = ball['x'] if sign == 1 else 100 - ball['x']
             counter = style == 'Contra-ataque' or (style != 'Posse de bola' and progress < 46 and rng.random() < .42)
@@ -509,7 +514,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
             nonlocal ball, carrier, owner_side
             possession(awarded)
             victim = carrier if carrier in active[awarded] else pick(awarded)
-            sign = attack_sign(awarded, minute)
+            sign = sign_for(awarded, minute)
             if in_area:
                 if inside_box(ball, awarded):
                     spot = {'x': ball['x'], 'y': ball['y']}
@@ -551,7 +556,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
             return victim
 
         def clear_box(defending_side):
-            sign = attack_sign(defending_side, minute)
+            sign = sign_for(defending_side, minute)
             clearer = carrier if owner_side == defending_side and carrier else pick(defending_side)
             outlet = {'x':clamp(ball['x'] + sign*23), 'y':clamp(ball['y']+rng.uniform(-12,12))}
             teammate = pick(defending_side, target=outlet, exclude={clearer})
@@ -563,7 +568,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
         def arrange_kickoff(kicking_side):
             """Place both teams in their own halves before the restart."""
             for team_side, field in enumerate(fields):
-                own_direction = 1 if (team_side == 0) == (minute <= 45) else -1
+                own_direction = 1 if (team_side == 0) == (minute <= halftime) else -1
                 formation = FORMATIONS[tactics[team_side]['formation']]
                 for p in field:
                     slot = formation[p['slot']]
@@ -578,7 +583,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
                 forwards = [p for p in fields[kicking_side] if p['slot']]
             forwards.sort(key=lambda p: (-ATTACK[role_of(kicking_side, p)], abs(positions[p['id']]['y'] - 50)))
             if forwards:
-                sign = attack_sign(kicking_side, minute)
+                sign = sign_for(kicking_side, minute)
                 positions[forwards[0]['id']] = {'x': 50 - sign * 1.2, 'y': 50.}
                 if len(forwards) > 1:
                     positions[forwards[1]['id']] = {'x': 50 - sign * 4.5, 'y': 54.}
@@ -599,7 +604,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
             if not taker:
                 taker = pick(restart_side, keeper=pending['kind'] == 'goal_kick') or pick(restart_side)
             restart_kind = pending['kind']
-            sign = attack_sign(restart_side, minute)
+            sign = sign_for(restart_side, minute)
             advanced = restart_kind == 'free_kick' and (ball['x']-50)*sign > 18
             if (restart_kind == 'corner' or advanced) and not pending.get('ready') and kind not in {'goal','shot','save'} and not finished:
                 label = ('Movimentação nos dois postes' if restart_kind == 'corner' else
@@ -673,9 +678,9 @@ def reconstruct(simulation, teams, seed=None, start=0):
                     build(ids.index(chance['team_id']))
 
         if reset and not finished:
-            kickoff_side = (ids.index(pending['team_id']) if minute != 46 and pending and pending['kind'] == 'kickoff'
-                            else int(minute == 46))
-            after_goal = minute not in {0, 46} and pending and pending.get('kind') == 'kickoff'
+            kickoff_side = (ids.index(pending['team_id']) if minute != second_half and pending and pending['kind'] == 'kickoff'
+                            else int(minute == second_half))
+            after_goal = minute not in {0, second_half} and pending and pending.get('kind') == 'kickoff'
             if after_goal and not pending.get('ready') and pending.get('stage') != 'hold':
                 ball = {'x': 50., 'y': 50.}
                 route[0] = dict(ball)
@@ -715,14 +720,14 @@ def reconstruct(simulation, teams, seed=None, start=0):
                                 if p['slot'] and p['id'] != taker and role_of(kickoff_side, p) in {'ATA', 'PE', 'PD', 'MEI'}), None)
                 receiver = partner or pick(kickoff_side, target={'x':50,'y':50}, exclude={taker})
                 if receiver in positions:
-                    positions[receiver] = {'x': 50 - attack_sign(kickoff_side, minute) * 4.2, 'y': 54.}
+                    positions[receiver] = {'x': 50 - sign_for(kickoff_side, minute) * 4.2, 'y': 54.}
                 point = approach(ball, positions[receiver], 8) if receiver else ball
                 step('kickoff', 'Saída de bola no círculo central', point, team_side=kickoff_side, source=taker, target=receiver)
                 phase = 'Saída de bola'
                 pending = None
 
         # After a goal the restart ceremony finishes before any later incident.
-        holding_restart = reset and minute not in {0, 46}
+        holding_restart = reset and minute not in {0, second_half}
         # A corner or free kick already awarded is taken before a new whistle.
         if restart and kind in {'offside', 'throw_in', 'tackle'}:
             kind = 'restart'
@@ -750,7 +755,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
             awarded = restart_side
             flagged = 1 - awarded
             attacker = primary.get('player_id') if primary.get('player_id') in active[flagged] else pick(flagged)
-            sign = attack_sign(flagged, minute)
+            sign = sign_for(flagged, minute)
             line_players = [p for p in fields[awarded] if p['slot']]
             line_x = (max if sign == 1 else min)(positions[p['id']]['x'] for p in line_players) if line_players else (72 if sign == 1 else 28)
             spot = primary.get('spot') or {}
@@ -795,7 +800,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
                 positions[taker] = {'x': ball['x'], 'y': ball['y']}
                 poses[taker][-1] = dict(positions[taker])
                 if recipient in positions:
-                    positions[recipient] = {'x': clamp(ball['x'] - attack_sign(side, minute) * 2.4), 'y': ball['y']}
+                    positions[recipient] = {'x': clamp(ball['x'] - sign_for(side, minute) * 2.4), 'y': ball['y']}
                     poses[recipient][-1] = dict(positions[recipient])
                 carrier = taker
                 ball = {**ball, 'player_id': taker}
@@ -888,11 +893,11 @@ def reconstruct(simulation, teams, seed=None, start=0):
             step('tackle','Desarme e mudança de posse',ball,team_side=side,target=tackler)
             build(side)
             phase='Recuperação e saída em velocidade'
-        elif not finished and minute != 45 and not reset:
+        elif not finished and minute != halftime and not reset:
             if not reset:
                 if not chance and not actions and rng.random() < .12:
                     side=0 if rng.random()*100 < frame['stats'][0]['possession'] else 1
-                    direction=1 if (side==0)==(minute<=45) else -1
+                    direction=1 if (side==0)==(minute<=halftime) else -1
                 if not actions:
                     circulating = tactics[side].get('attack_strategy') == 'Posse de bola'
                     quiet = not chance and not box_target and rng.random() < (.58 if circulating else .74)
@@ -930,7 +935,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
                 ball = {**ball, 'player_id': taker}
             restart={'kind':'free_kick','team_id':ids[awarded],'taker_id':taker}
             phase='Falta marcada · jogo interrompido'
-        if minute==45 and not primary:
+        if minute==halftime and not primary:
             phase='Intervalo'
         if reset and not primary and phase not in {
             'Jogadores se posicionam no meio',
@@ -943,7 +948,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
         # After a corner or a clearance the block closes again instead of staying split.
         if not reset and not penalty_event and not restart and kind in {'passing', 'tackle'}:
             for own_side, field in enumerate(fields):
-                own_direction = attack_sign(own_side, minute)
+                own_direction = sign_for(own_side, minute)
                 formation = FORMATIONS[tactics[own_side]['formation']]
                 in_possession = owner_side == own_side
                 progress = ball['x'] if own_direction == 1 else 100 - ball['x']
@@ -976,7 +981,7 @@ def reconstruct(simulation, teams, seed=None, start=0):
         # Open play keeps the last line: attackers do not stand isolated beyond the defense.
         if not reset and not penalty_event and not restart and kind not in {'goal', 'shot', 'save', 'offside', 'corner'}:
             for team_side in (0, 1):
-                sign = attack_sign(team_side, minute)
+                sign = sign_for(team_side, minute)
                 line_xs = [positions[p['id']]['x'] for p in fields[1-team_side] if p['slot']]
                 if not line_xs:
                     continue
@@ -1001,24 +1006,22 @@ def reconstruct(simulation, teams, seed=None, start=0):
             for player in field:
                 player.update(positions[player['id']])
         # Endpoint attachment is explicit; carded/expelled players never acquire a restart.
-        if carrier not in active[owner_side] or finished or (minute == 45 and not primary):
+        if carrier not in active[owner_side] or finished or (minute == halftime and not primary):
             carrier=None
+        # Contact and keeper corrections can move the final route endpoints.
+        for action, origin, destination in zip(actions, route, route[1:]):
+            action['distance'] = distance(origin, destination)
         tracking={'ball':dict(ball),'path':route,'actions':actions,'player_paths':poses,
                   'possession_team_id':ids[owner_side],'carrier_id':carrier,'phase':phase,
                   'event_type':kind,'attack_direction':direction,'restart':restart,'reset':reset}
         frame['tracking']=tracking
-        # Screen time follows the choreography so a busy minute is not squeezed into one beat.
-        weight = sum(action.get('duration') or 1 for action in actions) or 1.2
-        frame['playback_seconds'] = round(min(3.8, max(2.4, 2.05 + weight * 0.28)), 2)
-        if kind == 'goal' or (restart or {}).get('kind') == 'kickoff' or reset:
-            frame['playback_seconds'] = max(frame['playback_seconds'], 3.2)
+        # Each football minute lasts exactly one second at normal speed.
+        frame['playback_seconds'] = 5.5 if kind == 'goal' else 1
         if penalty_event:
             penalty=penalty_details(penalty_event,teams,fields,penalty_rng)
             tracking['penalty']=penalty
             intro,setup=penalty['stage']=='intro',penalty['stage']=='setup'
             tracking['phase']='Disputa de pênaltis' if intro else 'Preparação da cobrança' if setup else 'Gol de pênalti!' if penalty['converted'] else 'Cobrança não convertida'
-            if penalty['shootout']:
-                frame['playback_seconds']=4 if intro else 6 if setup else 3
         previous,previous_ball,previous_frame,pending=tracking,dict(ball),frame,restart
     simulation['tracking_version']=TRACKING_VERSION
     return simulation

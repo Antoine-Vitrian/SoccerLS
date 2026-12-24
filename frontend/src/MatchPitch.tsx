@@ -210,14 +210,18 @@ function playerDescription(match: Match, team: Team, p: Player) {
   const items = []
   if (info.goals.length)
     items.push(
-      `${info.goals.length} gol(s): ${info.goals.map((e) => matchMinute(e.minute)).join(', ')}`,
+      `${info.goals.length} gol(s): ${info.goals.map((e) => matchMinute(e.minute, e.first_half_added)).join(', ')}`,
     )
   if (info.yellow.length)
-    items.push(`Amarelo: ${info.yellow.map((e) => matchMinute(e.minute)).join(', ')}`)
-  if (info.red) items.push(`Expulso: ${matchMinute(info.red.minute)}`)
-  if (info.entered) items.push(`Entrou: ${matchMinute(info.entered.minute)}`)
-  if (info.left) items.push(`Saiu: ${matchMinute(info.left.minute)}`)
-  if (info.injury) items.push(`Lesão: ${matchMinute(info.injury.minute)}`)
+    items.push(
+      `Amarelo: ${info.yellow.map((e) => matchMinute(e.minute, e.first_half_added)).join(', ')}`,
+    )
+  if (info.red) items.push(`Expulso: ${matchMinute(info.red.minute, info.red.first_half_added)}`)
+  if (info.entered)
+    items.push(`Entrou: ${matchMinute(info.entered.minute, info.entered.first_half_added)}`)
+  if (info.left) items.push(`Saiu: ${matchMinute(info.left.minute, info.left.first_half_added)}`)
+  if (info.injury)
+    items.push(`Lesão: ${matchMinute(info.injury.minute, info.injury.first_half_added)}`)
   return items.join(' · ') || 'Nenhum gol, cartão ou substituição registrado para este atleta.'
 }
 
@@ -335,8 +339,12 @@ export function MatchLineups({
                       </strong>
                       <small>
                         {p.position}
-                        {info.entered ? ` · Entrou ${matchMinute(info.entered.minute)}` : ''}
-                        {info.left ? ` · Saiu ${matchMinute(info.left.minute)}` : ''}
+                        {info.entered
+                          ? ` · Entrou ${matchMinute(info.entered.minute, info.entered.first_half_added)}`
+                          : ''}
+                        {info.left
+                          ? ` · Saiu ${matchMinute(info.left.minute, info.left.first_half_added)}`
+                          : ''}
                         {info.red ? ' · Expulso' : ''}
                         {info.injury ? ' · Lesionado' : ''}
                       </small>

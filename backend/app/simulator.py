@@ -66,7 +66,10 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
     possession_ticks = [0., 0.]
     events = []
     frames = []
-    duration = resume['regular_duration'] if resume else rng.randint(93, 97)
+    first_half_added = resume.get('first_half_added', 0) if resume else detail_rng.randint(1, 4)
+    halftime_minute = 45 + first_half_added
+    second_half_start = halftime_minute + 1
+    duration = resume['regular_duration'] if resume else rng.randint(93, 97) + first_half_added
     start_minute = resume['minute'] if resume else 0
     energy_bases = [{}, {}]
     # After a shot the opposition must travel back up the pitch. An attacking
@@ -88,11 +91,11 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
         current = frames[-1]
         for event in events:
             if event['type'] in {'goal','save','shot','corner','penalty_miss'}:
-                if start_minute >= 46 and event['minute'] < 46:
+                if start_minute >= second_half_start and event['minute'] < second_half_start:
                     continue
                 allow_next_attack(event['minute'], int(event['team_id'] == away['id']), event['type'])
-        if start_minute >= 46:
-            next_chance = [max(48, value) for value in next_chance]
+        if start_minute >= second_half_start:
+            next_chance = [max(second_half_start + 2, value) for value in next_chance]
         last_goal = max((event['minute'] for event in events if event['type'] == 'goal'), default=-9)
         restart_after = last_goal + 4
         fields = [[{'id': p['id'], 'slot': p['slot'], 'entered': start_minute} for p in field] for field in current['fields']]
@@ -193,8 +196,10 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
     if not resume: emit(0, "kickoff", text="Bola rolando! Começa a partida.")
     for minute in range(start_minute + 1 if resume else 0, duration + 1):
         if minute:
-            if minute == 46:
-                next_chance = [48, 48]
+            clock_minute = minute if minute <= halftime_minute else minute - first_half_added
+            if minute == second_half_start:
+                next_chance = [second_half_start + 2, second_half_start + 2]
+                emit(minute, 'kickoff', text='Bola rolando! Começa o segundo tempo.')
             midfield = [power(s, "midfield", minute) for s in range(2)]
             possession = max(.28, min(.72, .5 + math.tanh((midfield[0] - midfield[1] + (0 if neutral else 3)) / 38) * .22))
             possession_ticks[0] += possession
@@ -260,7 +265,7 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
                         defenders = [e for e in fields[other] if e["slot"] != 0]
                         offender = rosters[other][detail_rng.choice(defenders)["id"]] if defenders else None
                         if offender:
-                            sign = 1 if (side == 0) == (minute <= 45) else -1
+                            sign = 1 if (side == 0) == (minute <= halftime_minute) else -1
                             depth = detail_rng.uniform(85.5, 94)
                             spot = {'x': round(depth if sign == 1 else 100 - depth, 2),
                                     'y': round(detail_rng.uniform(30, 70), 2)}
@@ -293,7 +298,7 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
                     offender = choose(side, minute)
                     if offender:
                         # The foul spot decides the restart: inside the box it is a penalty.
-                        sign = 1 if (other == 0) == (minute <= 45) else -1
+                        sign = 1 if (other == 0) == (minute <= halftime_minute) else -1
                         in_box = detail_rng.random() < .04
                         depth = detail_rng.uniform(85.5, 94) if in_box else detail_rng.uniform(24, 78)
                         spot = {'x': round(depth if sign == 1 else 100 - depth, 2),
@@ -329,7 +334,7 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
                             fields[side] = [e for e in fields[side] if e["id"] != pid]
                             stats[side]["red"] += 1
                             emit(minute, "red", side, offender, second_yellow=not direct_red, text=f'{offender["name"]} é expulso!' + (' Segundo amarelo.' if not direct_red else ' Vermelho direto.'))
-                if not teams[side].get('manual_control') and minute in (52, 58, 64, 70, 76, 82, 87):
+                if not teams[side].get('manual_control') and clock_minute in (52, 58, 64, 70, 76, 82, 87) and minute > halftime_minute:
                     field_energy = [energy(side, e, minute) for e in fields[side] if e['slot']]
                     average_energy = sum(field_energy) / max(1, len(field_energy))
                     margin = score[side] - score[other] + (aggregate or [0, 0])[side] - (aggregate or [0, 0])[other]
@@ -351,7 +356,7 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
             quiet = not settling and not any(e['minute'] == minute and e['type'] in {'goal','save','shot','foul','penalty','corner','red','yellow','injury'} for e in events[-12:])
             # A restart already occupies the next minutes, so a new lateral or impediment waits.
             settling_restart = any(e['minute'] >= minute - 2 and e['type'] in {'goal','save','shot','foul','corner','penalty','throw_in','offside'} for e in events[-16:])
-            if quiet and not settling_restart and minute not in {1, 46}:
+            if quiet and not settling_restart and minute not in {1, second_half_start}:
                 roll = detail_rng.random()
                 if roll < .08:
                     side = detail_rng.randrange(2)
@@ -366,16 +371,18 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
                     available = forwards or [rosters[side][p['id']] for p in fields[side] if p['slot'] != 0]
                     if available:
                         attacker = detail_rng.choice(available)
-                        sign = 1 if (side == 0) == (minute <= 45) else -1
+                        sign = 1 if (side == 0) == (minute <= halftime_minute) else -1
                         depth = detail_rng.uniform(70, 88)
                         spot = {'x': round(depth if sign == 1 else 100 - depth, 2),
                                 'y': round(detail_rng.uniform(28, 72), 2)}
                         emit(minute, 'offside', side, attacker, restart_team_id=teams[1-side]['id'], spot=spot,
                              text=f'Impedimento de {attacker["name"]}. A defesa volta a marcar e cobra o tiro livre.')
-            if minute == 45:
+            if minute == 45 and first_half_added:
+                emit(minute, 'added_time', added_minutes=first_half_added, period=1, text=f'O árbitro sinaliza {first_half_added} minuto(s) de acréscimo no primeiro tempo.')
+            if minute == halftime_minute:
                 emit(minute, "halftime", text="Intervalo. As equipes voltam para o segundo tempo.")
-            if minute == 90 and duration > 90:
-                emit(minute, "added_time", text=f'O árbitro sinaliza {duration - 90} minutos de acréscimo.')
+            if minute == 90 + first_half_added and duration > minute:
+                emit(minute, 'added_time', added_minutes=duration - minute, period=2, text=f'O árbitro sinaliza {duration - minute} minutos de acréscimo no segundo tempo.')
         frames.append({"minute": minute, "score": score.copy(), "stats": [{**s, "xg": round(s["xg"], 2)} for s in stats],
                        "tactics": [{k: team.get(k) for k in ('formation', 'mentality', 'attack_strategy', 'defense_strategy', 'manual_control')} for team in teams],
                        "fields": [[{"id": e["id"], "slot": e["slot"], "energy": round(energy(side, e, minute) * 100), "yellow": yellows[side].get(e["id"], 0)} for e in fields[side]] for side in range(2)]})
@@ -422,5 +429,5 @@ def simulate(home, away, seed=None, rules=None, knockout=False, aggregate=None, 
     from .ratings import rate_players
     ratings = rate_players(teams, events, min(duration, next((e["minute"] for e in events if e["type"] == "shootout_start"), duration)), score)
     from .tracking import add_tracking
-    return add_tracking({"duration": duration, 'regular_duration': next((e['minute'] for e in events if e['type'] == 'shootout_start'), duration), "events": events, "frames": frames, "winner_id": winner, "shootout": shootout, "player_ratings": ratings}, teams, seed,
+    return add_tracking({"duration": duration, 'first_half_added': first_half_added, 'regular_duration': next((e['minute'] for e in events if e['type'] == 'shootout_start'), duration), "events": events, "frames": frames, "winner_id": winner, "shootout": shootout, "player_ratings": ratings}, teams, seed,
                         start=start_minute + 1 if resume else 0)

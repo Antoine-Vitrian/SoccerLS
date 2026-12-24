@@ -1,0 +1,61 @@
+import copy
+import json
+
+from backend.app import db, services
+from backend.app.simulator import simulate
+from backend.tests.test_soccerls import client
+
+
+def test_added_time_is_played_before_halftime_and_survives_resume(client):
+    teams = client.get('/api/bootstrap').json()['teams'][:2]
+    result = simulate(*teams, seed=735)
+    added = result['first_half_added']
+    assert 1 <= added <= 4
+    halftime = 45 + added
+    milestones = [(e['minute'], e['type']) for e in result['events']]
+    assert (45, 'added_time') in milestones
+    assert (halftime, 'halftime') in milestones
+    assert (halftime + 1, 'kickoff') in milestones
+    assert (90 + added, 'added_time') in milestones
+    assert (result['duration'], 'fulltime') in milestones
+    assert len(result['frames']) == result['duration'] + 1
+    assert result['frames'][halftime]['fields'][0][0]['x'] < 50
+    assert result['frames'][halftime + 1]['fields'][0][0]['x'] > 50
+    assert all(
+        f['playback_seconds'] == 1 or f['tracking'].get('event_type') == 'goal'
+        for f in result['frames']
+        if not f['tracking'].get('penalty')
+    )
+    minute = 46
+    history = copy.deepcopy(result['frames'][:minute + 1])
+    past_events = [e for e in result['events'] if e['minute'] <= minute]
+    resumed = simulate(*teams, seed=101, resume={
+        'minute': minute, 'frames': history, 'events': past_events,
+        'regular_duration': result['regular_duration'], 'first_half_added': added,
+    })
+    assert resumed['first_half_added'] == added
+    assert resumed['frames'][:minute + 1] == history
+    assert sum(e['type'] == 'halftime' for e in resumed['events']) == 1
+    assert sum(e['type'] == 'added_time' and e.get('period') == 1 for e in resumed['events']) == 1
+
+
+def test_normal_clock_advances_once_per_second_even_for_legacy_frames(client, monkeypatch):
+    clock = [services.time.time()]
+    monkeypatch.setattr(services.time, 'time', lambda: clock[0])
+    started = client.post('/api/matches/1/start').json()
+    assert started['step_seconds'] == 1
+    with db.connection(write=True) as conn:
+        simulation = json.loads(conn.execute('SELECT simulation FROM matches WHERE id=1').fetchone()[0])
+        for frame in simulation['frames'][:6]:
+            frame['playback_seconds'] = 3.8
+            frame['tracking'].pop('penalty', None)
+        conn.execute('UPDATE matches SET simulation=? WHERE id=1', (json.dumps(simulation),))
+    clock[0] += .99
+    assert client.get('/api/matches/1').json()['minute'] == 0
+    clock[0] += .02
+    assert client.get('/api/matches/1').json()['minute'] == 1
+    clock[0] += 3
+    view = client.get('/api/matches/1').json()
+    assert view['minute'] == 4
+    assert all(e['minute'] <= 4 for e in view['events'])
+    assert view['first_half_added'] == simulation['first_half_added']

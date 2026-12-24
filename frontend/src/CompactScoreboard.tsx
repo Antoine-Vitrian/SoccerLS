@@ -5,6 +5,7 @@ import { matchMinute } from './MatchSymbols'
 import type { Team } from './types'
 
 type LiveGame = {
+  first_half_added?: number
   id: number
   league_id: number
   minute: number
@@ -53,7 +54,7 @@ export default function CompactScoreboard({
     <button
       className={`floating-score ${game.paused ? 'paused' : ''}`}
       onClick={() => onOpen(game.id)}
-      aria-label={`Acompanhar ${game.home.name} ${game.home_score} a ${game.away_score} ${game.away.name}, ${matchMinute(game.minute)}`}
+      aria-label={`Acompanhar ${game.home.name} ${game.home_score} a ${game.away_score} ${game.away.name}, ${matchMinute(game.minute, game.first_half_added)}`}
       title="Voltar à partida"
     >
       <Crest team={game.home} size={27} />
@@ -70,7 +71,7 @@ export default function CompactScoreboard({
       <Crest team={game.away} size={27} />
       <span className="floating-score-clock">
         <i />
-        {game.shootout ? 'PEN' : matchMinute(game.minute)}
+        {game.shootout ? 'PEN' : matchMinute(game.minute, game.first_half_added)}
       </span>
     </button>
   )

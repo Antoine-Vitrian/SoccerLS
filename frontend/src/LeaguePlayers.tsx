@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Crest, Empty } from './components'
 import { normalize } from './competitionUtils'
+import TablePagination, { paginateSlice } from './TablePagination'
 import type { League, Team } from './types'
 
 export default function LeaguePlayers({ league, teams }: { league: League; teams: Team[] }) {
@@ -11,6 +12,7 @@ export default function LeaguePlayers({ league, teams }: { league: League; teams
   )
   const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null)
   const [query, setQuery] = useState('')
+  const [page, setPage] = useState(0)
 
   const selectedTeam = useMemo(
     () => leagueTeams.find((t) => t.id === selectedTeamId) || null,
@@ -75,6 +77,12 @@ export default function LeaguePlayers({ league, teams }: { league: League; teams
     )
   }, [selectedTeam, query, statsMap, disciplineMap])
 
+  const pageData = useMemo(() => paginateSlice(rows, page), [rows, page])
+
+  useEffect(() => {
+    setPage(0)
+  }, [selectedTeamId, query, league.id])
+
   return (
     <section className="panel">
       <div className="section-heading">
@@ -96,6 +104,7 @@ export default function LeaguePlayers({ league, teams }: { league: League; teams
             onClick={() => {
               setSelectedTeamId(t.id)
               setQuery('')
+              setPage(0)
             }}
           >
             <Crest team={t} size={22} />
@@ -141,7 +150,7 @@ export default function LeaguePlayers({ league, teams }: { league: League; teams
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {pageData.slice.map((r) => (
                   <tr key={r.key}>
                     <td>
                       <strong>{r.player.name}</strong>
@@ -180,6 +189,12 @@ export default function LeaguePlayers({ league, teams }: { league: League; teams
               </tbody>
             </table>
           </div>
+          <TablePagination
+            page={pageData.page}
+            total={rows.length}
+            onPage={setPage}
+            label="Paginação dos atletas no campeonato"
+          />
         </>
       )}
     </section>

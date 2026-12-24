@@ -76,29 +76,16 @@ export default function MatchRadar({
     )
     .reverse()
   const shown = frames.find((frame) => frame.minute === cursor.minute) || snapshot
-  const goalIndex = shown.tracking.actions?.findIndex((action) => action.kind === 'goal') ?? -1
-  const goalAction = goalIndex >= 0 ? shown.tracking.actions?.[goalIndex] : null
-  const celebrate = Boolean(goalAction && cursor.minute === shown.minute && cursor.segment >= goalIndex && !shown.tracking.penalty)
-  const scorerTeam = goalAction ? teams.find((team) => team.id === goalAction.team_id) : null
-  const scorer = scorerTeam?.players.find((player) => player.id === goalAction?.from_id)
-  const goalEvent = match.events.find((event) => event.type === 'goal' && event.minute === shown.minute && !event.penalty)
-  const goalScore = match.events.reduce(
-    (score, event) => {
-      if (event.type === 'goal' && event.minute <= shown.minute) score[event.team_id === match.home.id ? 0 : 1] += 1
-      return score
-    },
-    [0, 0],
-  )
   const foulSegment = shown.tracking.actions?.findIndex((action) => action.kind === 'foul') ?? -1
   const contactPenalty = Boolean(
     shown.tracking.penalty &&
-      !shown.tracking.penalty.shootout &&
-      foulSegment >= 0 &&
-      match.status === 'live',
+    !shown.tracking.penalty.shootout &&
+    foulSegment >= 0 &&
+    match.status === 'live',
   )
   const penaltyCam = Boolean(
     tracking.penalty &&
-      (!contactPenalty || cursor.minute !== shown.minute || cursor.segment > foulSegment),
+    (!contactPenalty || cursor.minute !== shown.minute || cursor.segment > foulSegment),
   )
   const current = plays[0]?.minute === cursor.minute && !penaltyCam ? plays[0].action : null
   const activeTeam = current?.to_team_id ?? current?.team_id ?? tracking.possession_team_id
@@ -173,7 +160,7 @@ export default function MatchRadar({
           <time>
             {tracking.penalty?.shootout || match.frame?.shootout
               ? 'PEN'
-              : matchMinute(match.minute)}
+              : matchMinute(match.minute, match.first_half_added)}
           </time>
           <strong style={{ color: colors[0] }}>{match.home.short_name}</strong>
           <b>
@@ -224,28 +211,16 @@ export default function MatchRadar({
           style={{ display: penaltyCam ? 'none' : undefined }}
         />
         {penaltyCam && <PenaltyScene match={match} motion={motion} />}
-        {celebrate && scorerTeam && (
-          <div
-            className={`goal-screen ${motion ? 'is-animated' : ''}`}
-            role="status"
-            style={{ ['--goal-color' as string]: colors[scorerTeam.id === match.home.id ? 0 : 1] }}
-          >
-            <span className="goal-screen-kicker">{scorerTeam.name} · {matchMinute(shown.minute)}</span>
-            <strong>GOL</strong>
-            <b>{scorer ? `${scorer.number} · ${scorer.name}` : goalEvent?.player_name || 'Gol da equipe'}</b>
-            {goalEvent?.assist_name && <small>Assistência de {goalEvent.assist_name}</small>}
-            <em>
-              {match.home.short_name} {goalScore[0]} – {goalScore[1]} {match.away.short_name}
-            </em>
-          </div>
-        )}
         <div
           className="radar-attack-direction"
           aria-hidden="true"
-          style={{ display: penaltyCam || celebrate ? 'none' : undefined }}
+          style={{ display: penaltyCam ? 'none' : undefined }}
         >
           <span>{match.home.short_name}</span>
-          <MoveRight size={16} className={match.minute > 45 ? 'reverse' : ''} />
+          <MoveRight
+            size={16}
+            className={match.minute > 45 + (match.first_half_added ?? 0) ? 'reverse' : ''}
+          />
           <span>{match.away.short_name}</span>
         </div>
         {match.status === 'scheduled' && (
@@ -270,7 +245,7 @@ export default function MatchRadar({
                   className={i === 0 && current ? 'current' : ''}
                   data-kind={action.kind}
                 >
-                  <time>{matchMinute(minute)}</time>
+                  <time>{matchMinute(minute, match.first_half_added)}</time>
                   <b style={{ color: colors[side] }}>{teams[side].short_name}</b>
                   <PlayNames action={action} teams={teams} />
                   <span>{action.label}</span>

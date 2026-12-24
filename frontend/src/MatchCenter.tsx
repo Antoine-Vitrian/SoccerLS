@@ -14,6 +14,7 @@ import {
   Flag,
   HeartPulse,
   LayoutGrid,
+  BarChart3,
   Pause,
   Play,
   Radio,
@@ -29,6 +30,8 @@ import type { Bootstrap, League, Match, MatchEvent, Team } from './types'
 import { useAuth } from './AuthContext'
 import { matchColors } from './matchColors'
 import MatchChanges, { type MatchChangePayload } from './MatchChanges'
+import { CrowdControl, MatchMoment, useMatchAtmosphere } from './MatchAtmosphere'
+import ShootoutBoard from './ShootoutBoard'
 
 const eventNames: Record<string, string> = {
   goal: 'GOL',
@@ -56,28 +59,22 @@ const eventNames: Record<string, string> = {
   shootout_ready: 'PREPARAÇÃO DA COBRANÇA',
   tactical_change: 'ALTERAÇÃO TÁTICA',
 }
-const important = new Set([
-  'foul',
-  'save',
-  'corner',
-  'offside',
+/** Only the match milestones requested for the minute-by-minute feed. */
+const keyMoments = new Set([
+  'kickoff',
+  'substitution',
   'goal',
   'yellow',
   'red',
-  'substitution',
   'penalty',
   'penalty_miss',
-  'injury',
+  'added_time',
   'halftime',
   'fulltime',
-  'kickoff',
-  'added_time',
   'abandoned',
   'shootout_start',
   'shootout_goal',
   'shootout_miss',
-  'shootout_ready',
-  'tactical_change',
 ])
 
 export default function MatchCenter({
@@ -110,7 +107,7 @@ export default function MatchCenter({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState('overview')
-  const [allEvents, setAllEvents] = useState(false)
+  const atmosphere = useMatchAtmosphere(match, motion)
   const [showChanges, setShowChanges] = useState(false)
   const [showPreMatch, setShowPreMatch] = useState(false)
   const [resumeOnApply, setResumeOnApply] = useState(false)
@@ -179,6 +176,7 @@ export default function MatchCenter({
       return
     }
     if (!match || busy) return
+    atmosphere.unlock()
     if (type === 'start' && !lineups && affectedTeamsForMatch(match).length > 0) {
       setShowPreMatch(true)
       return
@@ -237,14 +235,21 @@ export default function MatchCenter({
     }
   }
   if (!match) return <div className="loading-state">{error || 'Preparando o gramado…'}</div>
-  const colors = matchColors(match)
   const live = match.status === 'live',
     done = match.status === 'finished'
   const nextId = league?.next_match_id
   const inShootout = match.events.some((e) => e.type === 'shootout_start')
   const canEdit = !!user && live && !inShootout && match.minute < (match.regular_duration ?? 93)
   const editing = showChanges && canEdit && !!match.paused
-  const visibleEvents = match.events.filter((e) => allEvents || important.has(e.type))
+  const visibleEvents = match.events.filter((e) => keyMoments.has(e.type))
+  const latestAdded = match.events.filter((e) => e.type === 'added_time').at(-1)
+  const addedTime =
+    live &&
+    latestAdded &&
+    match.minute >= latestAdded.minute &&
+    (latestAdded.period === 2 || match.minute <= 45 + (match.first_half_added ?? 0))
+      ? latestAdded.added_minutes
+      : null
   const winner = match.winner_id === match.home_id ? match.home : match.away
   return (
     <div className="match-broadcast">
@@ -319,7 +324,14 @@ export default function MatchCenter({
           </div>
           <div className="scoreboard-center">
             <span className={`match-clock ${live && !match.paused ? 'ticking' : ''}`}>
-              {done ? 'FIM DE JOGO' : inShootout ? 'PÊNALTIS' : matchMinute(match.minute)}
+              {done
+                ? 'FIM DE JOGO'
+                : inShootout
+                  ? 'PÊNALTIS'
+                  : matchMinute(match.minute, match.first_half_added)}
+              {addedTime && !inShootout ? (
+                <small className="added-time-chip">+{addedTime} MIN</small>
+              ) : null}
             </span>
             <div className="big-score">
               <span>{match.home_score}</span>
@@ -341,7 +353,7 @@ export default function MatchCenter({
                     ? 'Aguardando o apito inicial'
                     : inShootout
                       ? 'Decisão por pênaltis'
-                      : match.minute <= 45
+                      : match.minute <= 45 + (match.first_half_added ?? 0)
                         ? 'PRIMEIRO TEMPO'
                         : 'SEGUNDO TEMPO'}
             </span>
@@ -374,7 +386,10 @@ export default function MatchCenter({
                               (e) =>
                                 e.type === 'goal' && e.team_id === t.id && e.player_id === p.id,
                             )
-                            .map((e) => `${matchMinute(e.minute)}${e.penalty ? ' (P)' : ''}`)
+                            .map(
+                              (e) =>
+                                `${matchMinute(e.minute, match.first_half_added)}${e.penalty ? ' (P)' : ''}`,
+                            )
                             .join(', ')}
                         </small>
                       </span>
@@ -394,6 +409,7 @@ export default function MatchCenter({
           <i style={{ width: `${Math.min(100, (match.minute / match.duration) * 100)}%` }} />
         </div>
         <div className="match-controls">
+          {!done && <CrowdControl atmosphere={atmosphere} />}
           {match.status === 'scheduled' ? (
             <>
               <span className="control-message">
@@ -437,9 +453,7 @@ export default function MatchCenter({
                   ))}
                 </select>
               </label>
-              <span className="clock-help">
-                1× ≈ 3 segundos por minuto · Disputa de pênaltis em ritmo lento
-              </span>
+              <span className="clock-help">1× = 1 segundo por minuto · Pênaltis em destaque</span>
               {canEdit && !editing && (
                 <button
                   type="button"
@@ -500,6 +514,7 @@ export default function MatchCenter({
       >
         {[
           { id: 'overview', name: 'Visão geral', icon: LayoutGrid },
+          { id: 'stats', name: 'Estatísticas', icon: BarChart3 },
           { id: 'lineups', name: 'Escalações', icon: Users },
           { id: 'ratings', name: 'Notas da partida', icon: Trophy },
         ].map((tab) => (
@@ -544,33 +559,16 @@ export default function MatchCenter({
       )}
       {view === 'overview' && (
         <>
-          <div className="broadcast-quick-stats">
-            {[
-              ['shots', 'Finalizações'],
-              ['on_target', 'No alvo'],
-              ['possession', 'Posse de bola'],
-              ['corners', 'Escanteios'],
-            ].map(([key, label]) => (
-              <div key={key}>
-                <b style={{ color: colors[0] }}>
-                  {match.frame?.stats[0][key] ?? (key === 'possession' ? 50 : 0)}
-                  {key === 'possession' ? '%' : ''}
-                </b>
-                <span>{label}</span>
-                <b style={{ color: colors[1] }}>
-                  {match.frame?.stats[1][key] ?? (key === 'possession' ? 50 : 0)}
-                  {key === 'possession' ? '%' : ''}
-                </b>
-              </div>
-            ))}
-          </div>
           <div className="broadcast-grid">
-            <MatchPitch
-              match={match}
-              formations={data.formations}
-              motion={motion}
-              setMotion={setMotion}
-            />
+            <div className="broadcast-pitch-stage">
+              <MatchPitch
+                match={match}
+                formations={data.formations}
+                motion={motion}
+                setMotion={setMotion}
+              />
+              <MatchMoment match={match} atmosphere={atmosphere} />
+            </div>
             <section className="panel timeline-panel broadcast-timeline">
               <div className="section-heading">
                 <div>
@@ -580,15 +578,9 @@ export default function MatchCenter({
                     Minuto a minuto
                   </h2>
                 </div>
-                <label className="toggle-label">
-                  <input
-                    type="checkbox"
-                    checked={allEvents}
-                    onChange={(e) => setAllEvents(e.target.checked)}
-                  />
-                  Todos os lances
-                </label>
+                <span className="timeline-curated">MOMENTOS DO JOGO</span>
               </div>
+              {match.shootout_home !== null && <ShootoutBoard match={match} />}
               <div className="timeline">
                 {visibleEvents.length ? (
                   visibleEvents
@@ -612,15 +604,15 @@ export default function MatchCenter({
                 ) : (
                   <Empty
                     title="Tudo pronto para a bola rolar"
-                    text="Gols, cartões e alterações vão aparecer aqui, com cada jogador identificado."
+                    text="Acompanhe gols, cartões, substituições, pênaltis, acréscimos e os apitos da partida."
                   />
                 )}
               </div>
             </section>
-            <MatchNumbers match={match} />
           </div>
         </>
       )}
+      {view === 'stats' && <MatchStats match={match} />}
       {view === 'lineups' && <MatchLineups match={match} formations={data.formations} />}
       {view === 'ratings' && <MatchRatings match={match} />}
     </div>
@@ -660,7 +652,9 @@ function EventRow({
   return (
     <article className={`event event-${event.type}`}>
       <span className="event-minute">
-        {event.type.startsWith('shootout') ? 'PEN' : matchMinute(event.minute)}
+        {event.type.startsWith('shootout')
+          ? 'PEN'
+          : matchMinute(event.minute, match.first_half_added)}
       </span>
       <span className="event-icon">{icon}</span>
       <div className="event-body">
@@ -759,6 +753,35 @@ function EventRow({
         )}
       </div>
     </article>
+  )
+}
+
+function MatchStats({ match }: { match: Match }) {
+  const colors = matchColors(match)
+  return (
+    <div className="broadcast-stats-view">
+      <div className="broadcast-quick-stats">
+        {[
+          ['shots', 'Finalizações'],
+          ['on_target', 'No alvo'],
+          ['possession', 'Posse de bola'],
+          ['corners', 'Escanteios'],
+        ].map(([key, label]) => (
+          <div key={key}>
+            <b style={{ color: colors[0] }}>
+              {match.frame?.stats[0][key] ?? (key === 'possession' ? 50 : 0)}
+              {key === 'possession' ? '%' : ''}
+            </b>
+            <span>{label}</span>
+            <b style={{ color: colors[1] }}>
+              {match.frame?.stats[1][key] ?? (key === 'possession' ? 50 : 0)}
+              {key === 'possession' ? '%' : ''}
+            </b>
+          </div>
+        ))}
+      </div>
+      <MatchNumbers match={match} />
+    </div>
   )
 }
 

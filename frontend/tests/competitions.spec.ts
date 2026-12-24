@@ -45,7 +45,7 @@ test('standard theme, logo, countries, groups, knockout, ratings, availability, 
   await page.getByRole('tab', { name: 'Participantes', exact: true }).click()
   await page.getByLabel('Número de times').fill('4')
   await page.getByLabel('Filtrar participantes por país').selectOption('Argentina')
-  await page.locator('.league-team-option').filter({ hasText: teams[3].name }).click()
+  await page.getByLabel(`Selecionar ${teams[3].name}`, { exact: true }).check()
   await page.getByLabel('Filtrar participantes por país').selectOption('')
   await page.getByLabel('Pesquisar participantes', { exact: true }).fill('Ferroviaria')
   await expect(page.locator('.league-team-option')).toHaveCount(1)

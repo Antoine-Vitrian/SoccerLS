@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, ChartNoAxesColumnIncreasing, Flag, Medal, Trophy, Users } from 'lucide-react'
 import { Crest, Empty } from './components'
 import { FootballIcon } from './MatchSymbols'
+import TablePagination, { paginateSlice, STATS_PAGE_SIZE } from './TablePagination'
 import type { League, PlayerStats, Team } from './types'
 
 const categories = [
@@ -64,6 +65,8 @@ function value(p: PlayerStats, tab: string) {
 
 export default function SeasonStatistics({ league, teams }: { league: League; teams: Team[] }) {
   const [tab, setTab] = useState('goals')
+  const [rankingPageIndex, setRankingPageIndex] = useState(0)
+  const [disciplinePageIndex, setDisciplinePageIndex] = useState(0)
   const category = categories.find((c) => c.id === tab)!
   const rows = league.players
     .filter((p) => (tab === 'ratings' ? p.appearances > 0 : value(p, tab) > 0))
@@ -95,6 +98,19 @@ export default function SeasonStatistics({ league, teams }: { league: League; te
             ? 'JOGADORES COM ASSISTÊNCIAS'
             : 'JOGADORES COM GOLS'
   const thirdValue = tab === 'cards' ? league.players.reduce((n, p) => n + p.red, 0) : rows.length
+  const suspended = useMemo(
+    () => league.discipline.filter((d) => !d.available),
+    [league.discipline],
+  )
+  const rankingPage = useMemo(() => paginateSlice(rows, rankingPageIndex), [rows, rankingPageIndex])
+  const suspensionPage = useMemo(
+    () => paginateSlice(suspended, disciplinePageIndex),
+    [suspended, disciplinePageIndex],
+  )
+  useEffect(() => {
+    setRankingPageIndex(0)
+    setDisciplinePageIndex(0)
+  }, [tab, league.id])
   return (
     <>
       <section className="season-statistics">
@@ -114,7 +130,16 @@ export default function SeasonStatistics({ league, teams }: { league: League; te
           aria-label="Categoria das estatísticas"
         >
           {categories.map((c) => (
-            <button key={c.id} role="tab" aria-selected={tab === c.id} onClick={() => setTab(c.id)}>
+            <button
+              key={c.id}
+              role="tab"
+              aria-selected={tab === c.id}
+              onClick={() => {
+                setTab(c.id)
+                setRankingPageIndex(0)
+                setDisciplinePageIndex(0)
+              }}
+            >
               <c.icon size={17} />
               {c.name}
             </button>
@@ -182,40 +207,48 @@ export default function SeasonStatistics({ league, teams }: { league: League; te
             </span>
           </div>
           {rows.length ? (
-            <div className="table-scroll">
-              <table
-                className="stats-table focused-stats-table"
-                aria-label={`Ranking de ${category.name.toLocaleLowerCase()}`}
-              >
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Jogador</th>
-                    <th>Clube</th>
-                    <th>Posição</th>
-                    {tab === 'cards' ? (
-                      <>
-                        <th>Amarelos</th>
-                        <th>Vermelhos</th>
-                      </>
-                    ) : (
-                      <th>{category.title}</th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((p, i) => (
-                    <StatisticsRow
-                      key={`${p.team_id}-${p.id}`}
-                      player={p}
-                      index={i}
-                      team={teams.find((t) => t.id === p.team_id)!}
-                      category={category}
-                    />
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div className="table-scroll">
+                <table
+                  className="stats-table focused-stats-table"
+                  aria-label={`Ranking de ${category.name.toLocaleLowerCase()}`}
+                >
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Jogador</th>
+                      <th>Clube</th>
+                      <th>Posição</th>
+                      {tab === 'cards' ? (
+                        <>
+                          <th>Amarelos</th>
+                          <th>Vermelhos</th>
+                        </>
+                      ) : (
+                        <th>{category.title}</th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rankingPage.slice.map((p, i) => (
+                      <StatisticsRow
+                        key={`${p.team_id}-${p.id}`}
+                        player={p}
+                        index={rankingPage.page * STATS_PAGE_SIZE + i}
+                        team={teams.find((t) => t.id === p.team_id)!}
+                        category={category}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <TablePagination
+                page={rankingPage.page}
+                total={rows.length}
+                onPage={setRankingPageIndex}
+                label={`Paginação do ranking de ${category.name.toLocaleLowerCase()}`}
+              />
+            </>
           ) : (
             <Empty
               title={category.empty}
@@ -224,7 +257,7 @@ export default function SeasonStatistics({ league, teams }: { league: League; te
           )}
         </section>
       </section>
-      {tab === 'cards' && league.discipline.some((d) => !d.available) && (
+      {tab === 'cards' && suspended.length > 0 && (
         <section className="panel suspension-panel">
           <div className="section-heading">
             <div>
@@ -233,18 +266,22 @@ export default function SeasonStatistics({ league, teams }: { league: League; te
             </div>
             <Flag size={18} />
           </div>
-          {league.discipline
-            .filter((d) => !d.available)
-            .map((d) => (
-              <div className="suspension-row" key={`${d.team_id}-${d.player_id}`}>
-                <strong>{d.name}</strong>
-                <span>{teams.find((t) => t.id === d.team_id)?.name}</span>
-                <span className="tag">
-                  {d.games ? `${d.games} jogo(s) suspenso` : ''}
-                  {d.injury_rounds ? ` · ${d.injury_rounds} rodada(s) lesionado` : ''}
-                </span>
-              </div>
-            ))}
+          {suspensionPage.slice.map((d) => (
+            <div className="suspension-row" key={`${d.team_id}-${d.player_id}`}>
+              <strong>{d.name}</strong>
+              <span>{teams.find((t) => t.id === d.team_id)?.name}</span>
+              <span className="tag">
+                {d.games ? `${d.games} jogo(s) suspenso` : ''}
+                {d.injury_rounds ? ` · ${d.injury_rounds} rodada(s) lesionado` : ''}
+              </span>
+            </div>
+          ))}
+          <TablePagination
+            page={suspensionPage.page}
+            total={suspended.length}
+            onPage={setDisciplinePageIndex}
+            label="Paginação de suspensões e lesões"
+          />
         </section>
       )}
     </>

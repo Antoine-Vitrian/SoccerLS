@@ -4,7 +4,7 @@ import { api, post } from './api'
 import ConfirmDialog from './ConfirmDialog'
 import { Crest } from './components'
 import { defaultCompetition, formatNames, normalize, readLogo } from './competitionUtils'
-import CountrySelect from './CountrySelect'
+import CountrySelect, { isListedCountry } from './CountrySelect'
 import type { CompetitionSettings, League, Team } from './types'
 
 const teamCountry = (team: Team) => team.country || 'Brasil'
@@ -34,11 +34,12 @@ export default function CompetitionForm({
       ) as CompetitionSettings,
   )
   const openingScope = initial?.scope || defaultCompetition.scope
-  const openingCountry = initial?.country || defaultCompetition.country
+  const openingCountry = initial?.country || ''
   const openingTeams = teams.filter(
     (t) =>
       !t.ready_error &&
-      (openingScope !== 'Nacional' || sameCountry(t, openingCountry)),
+      (openingScope !== 'Nacional' ||
+        (openingCountry.trim().length >= 2 && sameCountry(t, openingCountry))),
   )
   const [selected, setSelected] = useState(
     initial?.team_ids || openingTeams.slice(0, 4).map((t) => t.id),
@@ -63,13 +64,46 @@ export default function CompetitionForm({
   const update = (value: Partial<CompetitionSettings>) => {
     const next = { ...config, ...value }
     setConfig(next)
-    if (!locked && next.scope === 'Nacional' && next.country.trim().length >= 2) {
-      setSelected((ids) =>
-        ids.filter((id) => {
-          const team = teams.find((item) => item.id === id)
-          return !!team && sameCountry(team, next.country)
-        }),
-      )
+    if (!locked && value.scope && value.scope !== 'Nacional' && config.scope === 'Nacional') {
+      setSelected((ids) => {
+        if (ids.length) return ids
+        const ready = teams.filter((team) => !team.ready_error)
+        if (config.country.trim().length >= 2) {
+          return ready
+            .filter((team) => sameCountry(team, config.country))
+            .slice(0, Math.max(2, Math.min(count, ready.length)))
+            .map((team) => team.id)
+        }
+        const grouped = new Map<string, number>()
+        for (const team of ready) {
+          const key = teamCountry(team)
+          grouped.set(key, (grouped.get(key) || 0) + 1)
+        }
+        const dominant = [...grouped.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+        const pool = dominant
+          ? ready.filter((team) => teamCountry(team) === dominant)
+          : ready
+        return pool.slice(0, Math.max(2, Math.min(count, pool.length))).map((team) => team.id)
+      })
+    }
+    if (!locked && next.scope === 'Nacional') {
+      if (next.country.trim().length < 2) {
+        setSelected([])
+      } else if ('country' in value) {
+        const ready = teams.filter(
+          (team) => !team.ready_error && sameCountry(team, next.country),
+        )
+        setSelected(
+          ready.slice(0, Math.max(2, Math.min(count, ready.length))).map((team) => team.id),
+        )
+      } else {
+        setSelected((ids) =>
+          ids.filter((id) => {
+            const team = teams.find((item) => item.id === id)
+            return !!team && sameCountry(team, next.country)
+          }),
+        )
+      }
     }
   }
   const countries = [...new Set(teams.filter(eligible).map(teamCountry))].sort()
@@ -105,6 +139,11 @@ export default function CompetitionForm({
       setError('Dê um nome ao campeonato com pelo menos três caracteres.')
       return
     }
+    if (national && !isListedCountry(config.country)) {
+      setTab('identity')
+      setError('Selecione o país da liga.')
+      return
+    }
     if (national && selected.some((id) => {
       const team = teams.find((item) => item.id === id)
       return !team || !sameCountry(team, config.country)
@@ -124,12 +163,19 @@ export default function CompetitionForm({
     }
     await persist()
   }
+  const leagueCountry =
+    config.scope === 'Nacional'
+      ? config.country
+      : config.scope === 'Continental'
+        ? config.continent
+        : 'Internacional'
   async function persist() {
     setBusy(true)
     setError('')
     try {
       const payload = {
         ...config,
+        country: leagueCountry,
         team_ids: selected,
         competition_id: initial?.competition_id || null,
       }
@@ -296,17 +342,17 @@ export default function CompetitionForm({
                 <input value="Todos os países" disabled />
               </label>
             ) : (
-              <div className="league-country-field">
-                <label>
-                  País da liga
-                  <CountrySelect
-                    label="País da liga"
-                    value={config.country}
-                    onChange={(country) => update({ country })}
-                  />
-                </label>
-                <small>Só times deste país entram na liga.</small>
-              </div>
+              <label>
+                País da liga
+                <CountrySelect
+                  label="País da liga"
+                  placeholder="Selecione um país"
+                  allowCustom={false}
+                  value={config.country}
+                  onChange={(country) => update({ country })}
+                />
+                <small className="help-text">Só times deste país entram na liga.</small>
+              </label>
             )}
             <div className="span-2 logo-upload-row">
               <label className="button button-secondary upload-label">
@@ -642,7 +688,19 @@ export default function CompetitionForm({
                   onChange={(e) => {
                     const next = Math.max(2, Math.min(40, Number(e.target.value) || 2))
                     setCount(next)
-                    setSelected((ids) => ids.slice(0, next))
+                    setSelected((ids) => {
+                      const kept = ids.slice(0, next)
+                      if (kept.length >= next) return kept
+                      const extra = teams
+                        .filter(
+                          (team) =>
+                            eligible(team) &&
+                            !team.ready_error &&
+                            !kept.includes(team.id),
+                        )
+                        .map((team) => team.id)
+                      return [...kept, ...extra].slice(0, next)
+                    })
                   }}
                 />
               </label>

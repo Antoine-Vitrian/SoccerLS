@@ -45,7 +45,7 @@ test('formulário mantém foco e rolagem durante atualizações e permite apagar
   const modal = page.getByRole('dialog')
   await expect(page.getByRole('button', { name: 'Confirmar jogador', exact: true })).toBeDisabled()
   await page.getByLabel('Nome do jogador', { exact: true }).fill('Jogador de teste')
-  await expect(page.getByRole('button', { name: 'Confirmar jogador', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Confirmar jogador', exact: true })).toBeDisabled()
   for (const [label, value] of [
     ['Número da camisa', '98'],
     ['Idade', '22'],

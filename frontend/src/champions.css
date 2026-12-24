@@ -1222,6 +1222,11 @@ label {
   padding-bottom: 16px;
   white-space: nowrap;
 }
+.broadcast-stats-view {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
 .broadcast-quick-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1283,7 +1288,7 @@ label {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(315px, 1fr);
   gap: 22px;
-  grid-template-areas: 'pitch timeline' 'numbers timeline';
+  grid-template-areas: 'pitch timeline';
   align-items: start;
 }
 .arena-panel {
@@ -1763,7 +1768,6 @@ label {
   font-size: 11px;
 }
 .broadcast-numbers {
-  grid-area: numbers;
   padding-bottom: 20px;
 }
 .broadcast-numbers .eyebrow {
@@ -2529,7 +2533,7 @@ label {
 @media (max-width: 1050px) {
   .broadcast-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'pitch' 'timeline' 'numbers';
+    grid-template-areas: 'pitch' 'timeline';
     gap: 20px;
   }
   .broadcast-timeline {

@@ -2,6 +2,7 @@ import { memo, useEffect, useId, useState } from 'react'
 import { Crosshair, RotateCcw, Shield } from 'lucide-react'
 import type { Match, Penalty } from './types'
 import { matchColors } from './matchColors'
+import ShootoutBoard from './ShootoutBoard'
 import './penalties.css'
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
@@ -13,9 +14,10 @@ const timing = (runUp: boolean) =>
 
 // The server commits the result at the start of a kick. Display it at impact.
 export function useBroadcastMatch(game: Match | null, motion: boolean) {
-  const [revealed, setRevealed] = useState(-1)
+  const [revealed, setRevealed] = useState('')
   const kick = game?.frame?.tracking?.penalty
   const minute = game?.minute ?? -1
+  const revealKey = `${game?.id}:${minute}`
   const paused = game?.paused
   const remaining =
     kick?.stage === 'result'
@@ -23,12 +25,12 @@ export function useBroadcastMatch(game: Match | null, motion: boolean) {
         (game?.step_seconds ?? 3) *
         1000
       : 0
-  const pending = motion && game?.status === 'live' && remaining > 0 && revealed !== minute
+  const pending = motion && game?.status === 'live' && remaining > 0 && revealed !== revealKey
   useEffect(() => {
     if (!pending || paused) return
-    const timer = window.setTimeout(() => setRevealed(minute), remaining)
+    const timer = window.setTimeout(() => setRevealed(revealKey), remaining)
     return () => window.clearTimeout(timer)
-  }, [minute, remaining, paused, pending])
+  }, [revealKey, remaining, paused, pending])
   if (!game?.frame || !kick || !pending) return game
   const side = Number(kick.team_id === game.away.id)
   const before = (score: number[], shootout: boolean) =>
@@ -269,11 +271,6 @@ function Kick({
   const taker = team.players.find((p) => p.id === penalty.taker_id)
   const intro = penalty.stage === 'intro'
   const result = penalty.stage === 'result'
-  const kicks = teams.map((t) =>
-    match.events.filter(
-      (e) => e.team_id === t.id && ['shootout_goal', 'shootout_miss'].includes(e.type),
-    ),
-  )
   const time = useKickClock(
     replay ? 0 : (match.frame_progress ?? 0),
     replay ? 4.8 : (match.step_seconds ?? 3),
@@ -468,48 +465,7 @@ function Kick({
           </div>
         </div>
       )}
-      {penalty.shootout && !replay && (
-        <div className="penalty-scorecard">
-          {teams.map((team, i) => (
-            <div key={team.id}>
-              <strong style={{ color: colors[i] }}>{team.short_name}</strong>
-              <span>
-                {Array.from(
-                  {
-                    length: Math.max(
-                      5,
-                      kicks[i].length,
-                      side === i && !landed && !intro ? kicks[i].length + 1 : 0,
-                    ),
-                  },
-                  (_, n) => {
-                    const kick = kicks[i][n]
-                    const active = side === i && !intro && n === kicks[i].length && !landed
-                    const state = active
-                      ? 'active'
-                      : kick
-                        ? kick.type === 'shootout_goal'
-                          ? 'scored'
-                          : 'missed'
-                        : ''
-                    return (
-                      <i
-                        key={n}
-                        className={state}
-                        aria-label={`Cobrança ${n + 1} · ${state === 'scored' ? 'convertida' : state === 'missed' ? 'perdida' : 'pendente'}`}
-                      />
-                    )
-                  },
-                )}
-              </span>
-              <b>
-                {match.frame?.shootout?.[i] ??
-                  kicks[i].filter((e) => e.type === 'shootout_goal').length}
-              </b>
-            </div>
-          ))}
-        </div>
-      )}
+      {penalty.shootout && !replay && <ShootoutBoard match={match} showWinner={false} />}
       {replay && motion && (
         <button className="kick-repeat" type="button" onClick={repeat}>
           <RotateCcw size={14} />

@@ -65,44 +65,154 @@
   color: #b4c7dd;
   font-size: clamp(11px, 2.3cqw, 13px);
 }
-.penalty-scorecard {
-  padding: 16px 22px;
-  display: grid;
-  gap: 13px;
+.shootout-board {
+  margin: 0;
+  background: #16233a;
+  border: 1px solid #c8dbf033;
+  color: #f4f7fc;
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
 }
-.penalty-scorecard > div {
+.penalty-broadcast .shootout-board {
+  border-inline: none;
+  border-bottom: none;
+}
+.broadcast-timeline .shootout-board {
+  margin-bottom: 16px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.shootout-board-head {
+  padding: 18px 16px 14px;
+  display: grid;
+  gap: 6px;
+  border-bottom: 1px solid #c8dbf018;
+}
+.shootout-board-eyebrow {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #8aa3c8;
+  font-weight: 700;
+}
+.shootout-board-title,
+.shootout-board-winner {
+  margin: 0;
+  font-size: clamp(18px, 3.5cqw, 22px);
+  font-weight: 800;
+  line-height: 1.2;
+}
+.shootout-board-score {
+  margin: 0;
+  font-size: clamp(24px, 5cqw, 32px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.shootout-board-crestline {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.shootout-board-crestline > div {
   display: flex;
   align-items: center;
-  gap: 16px;
-}
-.penalty-scorecard strong {
-  width: 40px;
+  justify-content: center;
+  gap: 10px;
   font-size: 12px;
+  font-weight: 700;
+  color: #d5e2f5;
 }
-.penalty-scorecard span {
+.shootout-board-crestline > div:last-child {
+  flex-direction: row-reverse;
+}
+.shootout-team-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: min(120px, 28vw);
+}
+.shootout-kick strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shootout-board-body {
+  padding: 8px 12px 4px;
+}
+.shootout-board-waiting {
+  margin: 12px 8px 16px;
+  color: #9eb4d4;
+  font-size: 13px;
+}
+.shootout-round {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 14px 4px;
+  border-top: 1px solid #c8dbf012;
+}
+.shootout-round:first-child {
+  border-top: none;
+}
+.shootout-kick {
+  display: grid;
+  gap: 3px;
+  min-height: 38px;
+}
+.shootout-kick-home {
+  text-align: left;
+}
+.shootout-kick-away {
+  text-align: right;
+}
+.shootout-kick strong {
+  font-size: clamp(12px, 2.4cqw, 14px);
+  font-weight: 800;
+  line-height: 1.25;
+}
+.shootout-kick small {
+  color: #a8bdd9;
+  font-size: clamp(10px, 2cqw, 12px);
+}
+.shootout-round-marks {
   display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  gap: 9px;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 4px;
 }
-.penalty-scorecard i {
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  border: 1px solid #7694b0;
-  background: #24394d;
+.shootout-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #6f88aa;
+  color: #102033;
 }
-.penalty-scorecard i.active {
-  border: 2px solid #f5d489;
-  box-shadow: 0 0 0 3px #ffda731c;
+.shootout-mark.scored {
+  background: #8bef9f;
+  border-color: #bdf5c7;
+  color: #0d3a1e;
 }
-.penalty-scorecard i.scored {
-  background: #94efb9;
-  border-color: #d8ffb5;
+.shootout-mark.missed {
+  background: #ff8b9b;
+  border-color: #ffc4cc;
+  color: #4a0f18;
 }
-.penalty-scorecard i.missed {
-  background: #ff7a8d;
-  border-color: #ffc1cb;
+.shootout-mark-empty {
+  visibility: hidden;
+}
+.shootout-board-foot {
+  padding: 12px 16px 16px;
+  border-top: 1px solid #c8dbf018;
+  font-size: 12px;
+  color: #9eb4d4;
 }
 .kick-replay,
 .kick-repeat {
@@ -132,7 +242,19 @@
   .penalty-contestants > div {
     padding: 11px 4px;
   }
-  .penalty-scorecard {
-    padding: 14px 12px;
+  .shootout-board-head {
+    padding: 14px 10px 10px;
+  }
+  .shootout-board-crestline > div {
+    font-size: 10px;
+    gap: 6px;
+  }
+  .shootout-round {
+    gap: 4px;
+    padding: 10px 0;
+  }
+  .shootout-mark {
+    width: 24px;
+    height: 24px;
   }
 }

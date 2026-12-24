@@ -3,7 +3,7 @@ import math
 
 
 
-TRACKING_VERSION = 21
+TRACKING_VERSION = 22
 
 
 def distance(a, b):

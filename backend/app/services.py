@@ -44,9 +44,8 @@ def synchronize(conn, match):
         while remaining > 0 and elapsed < match['duration']:
             index = min(int(elapsed), match['duration'])
             current = simulation['frames'][index]
-            penalty = bool((current.get('tracking', {}).get('penalty') or {}).get('shootout')) or 'shootout' in current
             seconds = current.get('playback_seconds', 1)
-            cost = seconds / (min(match['speed'], 2) if penalty else match['speed'])
+            cost = seconds / match['speed']
             needed = (index + 1 - elapsed) * cost
             if remaining + 1e-9 < needed:
                 elapsed += remaining / cost
@@ -64,6 +63,7 @@ def synchronize(conn, match):
 
 def match_summary(match):
     result = {key: match[key] for key in ("id", "league_id", "round", "home_id", "away_id", "status", "minute", "home_score", "away_score", "speed", "paused", "duration", "stage", "group_name")}
+    result['first_half_added'] = json.loads(match['simulation']).get('first_half_added', 0) if match.get('simulation') else 0
     for key in ("winner_id", "shootout_home", "shootout_away"):
         result[key] = match.get(key) if match["status"] == "finished" else None
     for key, default in [('first_leg_id', None), ('leg', 1), ('leg_count', 1), ('tie_size', 0), ('neutral', 0)]:
@@ -96,6 +96,7 @@ def match_view(conn, match):
         for team in snapshot: team["logo"] = get_team(conn, team["id"])["logo"]
         visible = [e for e in simulation["events"] if e["minute"] <= match["minute"]]
         for event in visible:
+            event['first_half_added'] = simulation.get('first_half_added', 0)
             if event['type'] in {'shootout_goal', 'shootout_miss', 'penalty_miss'} or event.get('penalty'):
                 kick = simulation['frames'][event['minute']]['tracking'].get('penalty')
                 if kick and kick['stage'] == 'result' and kick['team_id'] == event.get('team_id'):
@@ -109,8 +110,8 @@ def match_view(conn, match):
         result.update(home=snapshot[0], away=snapshot[1], events=visible, frame=frame, player_ratings=ratings)
         result['tracking_frames'] = [{k: f[k] for k in ('minute', 'fields', 'tracking')}
                                      for f in simulation['frames'][max(0, match['minute'] - 10):match['minute'] + 1]]
-        penalty = bool((frame.get('tracking', {}).get('penalty') or {}).get('shootout')) or 'shootout' in frame
-        result['step_seconds'] = frame.get('playback_seconds', 1) / (min(match['speed'], 2) if penalty else match['speed'])
+        seconds = frame.get('playback_seconds', 1)
+        result['step_seconds'] = seconds / match['speed']
         result['frame_progress'] = max(0, min(1, match['elapsed'] - match['minute']))
         result['regular_duration'] = simulation.get('regular_duration', next((e['minute'] for e in simulation['events'] if e['type'] == 'shootout_start'), simulation['duration']))
     else:

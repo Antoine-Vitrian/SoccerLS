@@ -56,15 +56,19 @@ class Kit(BaseModel):
 class Team(BaseModel):
     kind: Literal["club", "national"] = "club"
     name: str = Field(min_length=2, max_length=60)
-    short_name: str = Field(min_length=2, max_length=24)
+    sigla: str = Field(default="", max_length=4)
+    short_name: str = Field(default="", max_length=24)
     city: str = Field(default="", max_length=80)
     country: str = Field(default="Brasil", min_length=2, max_length=60)
     stadium: str = Field(default="", max_length=80)
     coach: str = Field(default="", max_length=70)
+    coach_country: str = Field(default="", max_length=60)
     assistant_coach: str = Field(default="", max_length=70)
+    assistant_coach_country: str = Field(default="", max_length=60)
     color: str = "#c5f563"
     home_kit: Kit | None = None
     away_kit: Kit | None = None
+    gk_kit: Kit | None = None
     logo: str | None = None
     formation: str = "4-3-3"
     mentality: Literal["Equilibrada", "Ofensiva", "Defensiva"] = "Equilibrada"
@@ -73,12 +77,27 @@ class Team(BaseModel):
     players: list[Player] = Field(default_factory=list, max_length=50)
     lineup: list[str | None] = Field(default_factory=lambda: [None] * 11, min_length=11, max_length=11)
 
-    @field_validator("name", "short_name", "country")
+    @field_validator("name", "country")
     @classmethod
     def clean_name(cls, value):
         value = value.strip()
         if len(value) < 2:
             raise ValueError("Informe pelo menos dois caracteres.")
+        return value
+
+    @field_validator("short_name")
+    @classmethod
+    def clean_short_name(cls, value):
+        return (value or "").strip()
+
+    @field_validator("sigla")
+    @classmethod
+    def clean_sigla(cls, value):
+        value = (value or "").strip().upper()
+        if not value:
+            return ""
+        if len(value) < 2 or len(value) > 4 or not re.fullmatch(r"[A-Z]+", value):
+            raise ValueError("Sigla deve ter de 2 a 4 letras maiúsculas.")
         return value
 
     @field_validator("color")
@@ -116,8 +135,12 @@ class Team(BaseModel):
 
     @model_validator(mode="after")
     def roster_valid(self):
+        if self.kind == 'national' and len(self.players) > 23:
+            raise ValueError('A seleção pode convocar no máximo 23 atletas.')
         if self.kind == 'national' and any(country_key(p.nationality) != country_key(self.country) for p in self.players):
             raise ValueError('Todos os convocados precisam ter a nacionalidade do país da seleção.')
+        if self.kind == 'national' and any(not p.source_team_id for p in self.players):
+            raise ValueError('Seleções não cadastram jogadores: convoque atletas já registrados em clubes.')
         if self.kind == 'club' and any(p.source_team_id for p in self.players):
             raise ValueError('A convocação de atletas de outras equipes está disponível para seleções.')
         ids = [p.id for p in self.players]
@@ -222,9 +245,12 @@ class LeagueCreate(CompetitionSettings):
         return self
 
 
+class StartMatch(BaseModel):
+    lineups: dict[str, list[str]] = Field(default_factory=dict)
+
+
 class Controls(BaseModel):
-    action: Literal["pause", "resume", "speed", "finish"]
-    speed: Literal[1, 2, 5, 10] = 1
+    action: Literal["pause", "resume", "finish"]
 
 
 class MatchChanges(BaseModel):

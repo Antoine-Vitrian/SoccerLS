@@ -55,7 +55,7 @@ def test_national_team_is_unique_per_country_and_uses_standard_code(client):
     created = client.post('/api/teams', json=payload)
     assert created.status_code == 201, created.text
     national = created.json()
-    assert national['short_name'] == 'BRA'
+    assert national['sigla'] == 'BRA'
     assert national['city'] == ''
     duplicate = national_payload(client, name='Outra seleção')
     duplicate['country'] = 'Brazil'
@@ -70,7 +70,7 @@ def test_national_team_is_unique_per_country_and_uses_standard_code(client):
     assert again.json()['stadium'] == 'Maracanã'
     netherlands = client.post('/api/teams', json={'name': 'Seleção de Holanda', 'short_name': 'HOL', 'kind': 'national', 'country': 'Holanda', 'city': 'Amsterdã'})
     assert netherlands.status_code == 201, netherlands.text
-    assert netherlands.json()['short_name'] == 'NED'
+    assert netherlands.json()['sigla'] == 'NED'
     assert netherlands.json()['city'] == ''
 
 

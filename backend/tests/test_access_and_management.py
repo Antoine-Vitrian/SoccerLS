@@ -147,7 +147,8 @@ def test_compact_live_score_uses_current_frame_and_hides_future_results(client, 
     live = client.get('/api/live-matches').json()[0]
     game = client.get(f'/api/matches/{mid}').json()
     assert live['minute'] == game['minute']
-    assert 1 <= live['minute'] < 35
+    # With no goal/penalty highlight, 35 real seconds are exactly 35 minutes.
+    assert 1 <= live['minute'] <= 35
     assert [live['home_score'], live['away_score']] == game['frame']['score']
     assert client.post(f'/api/matches/{mid}/control', json={"action": "pause"}).status_code == 200
     clock[0] += 20

@@ -95,7 +95,49 @@ const countryCodes = new Map<string, string>([
   [normalize('Vaticano'), 'VAT'],
   [normalize('Burkina Faso'), 'BFA'],
   [normalize('Suazilândia'), 'SWZ'],
+  [normalize('Antártida'), 'ATA'],
+  [normalize('Antarctica'), 'ATA'],
 ])
+
+const nameToIso = new Map<string, string>([
+  ...codes.map((iso) => [normalize(names.of(iso) || iso), iso] as const),
+  ...'AQ PS FM MH NR PW TV FK GG JE IM NF MP VI VG CK NU'.split(' ').map((iso) => [
+    normalize(names.of(iso) || iso),
+    iso,
+  ] as const),
+  [normalize('Antártida'), 'AQ'],
+  [normalize('Antarctica'), 'AQ'],
+  [normalize('Kosovo'), 'XK'],
+  [normalize('Holanda'), 'NL'],
+  [normalize('Países Baixos'), 'NL'],
+])
+
+const ukSubdivisionFlagCodes: Record<string, string> = {
+  [normalize('Inglaterra')]: 'gb-eng',
+  [normalize('England')]: 'gb-eng',
+  [normalize('Escócia')]: 'gb-sct',
+  [normalize('Scotland')]: 'gb-sct',
+  [normalize('País de Gales')]: 'gb-wls',
+  [normalize('Wales')]: 'gb-wls',
+  [normalize('Irlanda do Norte')]: 'gb-nir',
+  [normalize('Northern Ireland')]: 'gb-nir',
+}
+
+export function countryFlagCode(country: string) {
+  const key = normalize(country.trim())
+  if (!key) return ''
+  const subdivision = ukSubdivisionFlagCodes[key]
+  if (subdivision) return subdivision
+  const iso = nameToIso.get(key)
+  return iso ? iso.toLowerCase() : ''
+}
+
+/** URL da bandeira (flagcdn) — funciona no Windows, onde emoji de país costuma falhar. */
+export function countryFlagUrl(country: string, width = 24) {
+  const code = countryFlagCode(country)
+  if (!code) return null
+  return `https://flagcdn.com/w${width}/${code}.png`
+}
 
 export function nationalCountryKey(country: string) {
   const key = normalize((country || 'Brasil').trim())
@@ -126,6 +168,7 @@ export default function CountrySelect({
   label,
   placeholder = 'Pesquisar ou inventar um país...',
   allowCustom = true,
+  required = true,
 }: {
   value: string
   onChange: (value: string) => void
@@ -133,6 +176,7 @@ export default function CountrySelect({
   label: string
   placeholder?: string
   allowCustom?: boolean
+  required?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [showAll, setShowAll] = useState(false)
@@ -287,8 +331,8 @@ export default function CountrySelect({
         aria-controls={listId}
         aria-autocomplete="list"
         autoComplete="off"
-        required
-        minLength={2}
+        required={required}
+        minLength={required ? 2 : undefined}
         maxLength={60}
         disabled={disabled}
         placeholder={placeholder}

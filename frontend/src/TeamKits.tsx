@@ -27,6 +27,37 @@ export function teamKit(team: Pick<Team, 'color' | 'home_kit' | 'away_kit'>, awa
   )
 }
 
+export function kitInk(primary: string) {
+  const rgb =
+    primary
+      .slice(1)
+      .match(/.{2}/g)
+      ?.map((v) => parseInt(v, 16)) || [180, 210, 240]
+  return rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 135 ? '#0a1427' : '#ffffff'
+}
+
+export function goalkeeperKit(team: Pick<Team, 'color' | 'gk_kit'>): Kit {
+  return (
+    team.gk_kit || {
+      design: 'plain',
+      primary: team.color,
+      secondary: '#dcefd4',
+      accent: '#1a2e1a',
+    }
+  )
+}
+
+export type KitVariant = 'home' | 'away' | 'gk'
+
+export function kitForVariant(
+  team: Pick<Team, 'color' | 'home_kit' | 'away_kit' | 'gk_kit'>,
+  variant: KitVariant,
+): Kit {
+  if (variant === 'away') return teamKit(team, true)
+  if (variant === 'gk') return goalkeeperKit(team)
+  return teamKit(team, false)
+}
+
 const outline = 'M30 16 51 8Q60 23 69 8L90 16 116 40 100 62 88 53V132H32V53L20 62 4 40Z'
 
 export function Shirt({ kit }: { kit: Kit }) {
@@ -86,10 +117,12 @@ export default function TeamKits({
   team: Team
   onChange: (value: Partial<Team>) => void
 }) {
-  const [away, setAway] = useState(false)
-  const kit = teamKit(team, away)
-  const update = (value: Partial<Kit>) =>
-    onChange({ [away ? 'away_kit' : 'home_kit']: { ...kit, ...value } })
+  const [variant, setVariant] = useState<KitVariant>('home')
+  const kit = kitForVariant(team, variant)
+  const kitField = variant === 'away' ? 'away_kit' : variant === 'gk' ? 'gk_kit' : 'home_kit'
+  const variantLabel =
+    variant === 'away' ? 'Reserva' : variant === 'gk' ? 'Goleiro' : 'Titular'
+  const update = (value: Partial<Kit>) => onChange({ [kitField]: { ...kit, ...value } })
   return (
     <section className="panel team-kits">
       <div className="section-heading">
@@ -99,19 +132,25 @@ export default function TeamKits({
         </div>
       </div>
       <div className="kit-switch" role="group" aria-label="Escolher uniforme">
-        {[false, true].map((isAway) => (
+        {(
+          [
+            { id: 'home' as const, title: 'Uniforme 1', sub: 'Titular' },
+            { id: 'away' as const, title: 'Uniforme 2', sub: 'Reserva' },
+            { id: 'gk' as const, title: 'Goleiro', sub: 'Camisa de GOL' },
+          ] as const
+        ).map((item) => (
           <button
             type="button"
-            key={String(isAway)}
-            aria-pressed={away === isAway}
-            onClick={() => setAway(isAway)}
+            key={item.id}
+            aria-pressed={variant === item.id}
+            onClick={() => setVariant(item.id)}
           >
-            <Shirt kit={teamKit(team, isAway)} />
+            <Shirt kit={kitForVariant(team, item.id)} />
             <span>
-              <strong>Uniforme {isAway ? '2' : '1'}</strong>
-              <small>{isAway ? 'Reserva' : 'Titular'}</small>
+              <strong>{item.title}</strong>
+              <small>{item.sub}</small>
             </span>
-            {away === isAway && <Check size={16} />}
+            {variant === item.id && <Check size={16} />}
           </button>
         ))}
       </div>
@@ -120,14 +159,14 @@ export default function TeamKits({
           <Shirt kit={kit} />
           <strong>{team.short_name || 'SEU TIME'}</strong>
           <span>
-            Uniforme {away ? '2' : '1'} · {kitDesigns.find((d) => d.id === kit.design)?.name}
+            {variantLabel} · {kitDesigns.find((d) => d.id === kit.design)?.name}
           </span>
         </div>
         <div className="kit-options">
           <div
             className="kit-models"
             role="group"
-            aria-label={`Modelos do uniforme ${away ? '2' : '1'}`}
+            aria-label={`Modelos da camisa ${variantLabel.toLowerCase()}`}
           >
             {kitDesigns.map((design) => (
               <button
@@ -154,7 +193,7 @@ export default function TeamKits({
                 <div className="color-input">
                   <input
                     type="color"
-                    aria-label={`${label} do uniforme ${away ? '2' : '1'}`}
+                    aria-label={`${label} da camisa ${variantLabel.toLowerCase()}`}
                     value={kit[key]}
                     onChange={(e) => update({ [key]: e.target.value })}
                   />

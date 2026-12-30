@@ -30,7 +30,6 @@ export default function Standings({ league, teams }: { league: League; teams: Te
                   <a href={`#teams/${team.id}`} className="table-team">
                     <Crest team={team} size={29} />
                     <strong>{team.name}</strong>
-                    <span className="team-short">{team.short_name}</span>
                   </a>
                 </td>
                 <td className="points-col">{s.points}</td>

@@ -4,7 +4,7 @@ import { Crest } from './components'
 import { matchMinute } from './MatchSymbols'
 import type { Team } from './types'
 
-type LiveGame = {
+export type LiveGame = {
   first_half_added?: number
   id: number
   league_id: number
@@ -21,11 +21,13 @@ export default function CompactScoreboard({
   leagueId,
   scoreOffscreen,
   onOpen,
+  broadcastScore,
 }: {
   path: string
   leagueId: number | null
   scoreOffscreen: boolean
   onOpen: (id: number) => void
+  broadcastScore?: LiveGame | null
 }) {
   const [games, setGames] = useState<LiveGame[]>([])
   useEffect(() => {
@@ -48,7 +50,10 @@ export default function CompactScoreboard({
     ? Number(path.split('/')[1])
     : Number(localStorage.getItem('soccerls-watched-match'))
   const game =
-    games.find((g) => g.id === viewed) || games.find((g) => g.league_id === leagueId) || games[0]
+    (path.startsWith('match/') && broadcastScore?.id === viewed ? broadcastScore : null) ||
+    games.find((g) => g.id === viewed) ||
+    games.find((g) => g.league_id === leagueId) ||
+    games[0]
   if (!game || (path === `match/${game.id}` && !scoreOffscreen)) return null
   return (
     <button

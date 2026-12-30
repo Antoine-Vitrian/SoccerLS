@@ -86,7 +86,7 @@ test('standard theme, logo, countries, groups, knockout, ratings, availability, 
   await page.getByRole('button', { name: 'Simular jogo', exact: true }).click()
   await page.getByRole('button', { name: 'Simular jogo', exact: true }).click()
   await expect(page.locator('.match-radar')).toBeVisible()
-  await page.getByRole('tab', { name: 'Notas da partida', exact: true }).click()
+  await page.getByRole('tab', { name: 'Notas', exact: true }).click()
   await expect(page.locator('.player-ratings-panel')).toBeVisible()
   await page.getByRole('button', { name: 'Ir ao resultado', exact: true }).click()
   await expect(page.locator('.man-of-match')).toBeVisible()

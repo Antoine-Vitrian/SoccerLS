@@ -77,75 +77,99 @@ export function PlayerMarkers({
   events,
   teamId,
   playerId,
+  layout = 'inline',
 }: {
   events: MatchEvent[]
   teamId: number
   playerId: string
+  layout?: 'inline' | 'stacked'
 }) {
   const info = playerEvents(events, teamId, playerId)
+  const showYellow =
+    !!info.yellow.length &&
+    !(info.red && (info.red.second_yellow || info.yellow.length >= 2))
+  const goalCount = info.goals.length
+  const goalMarker = !!goalCount && (
+    <span
+      className={`kit-marker marker-goal ${layout === 'stacked' ? 'marker-goal-lineup' : ''} ${goalCount > 1 ? 'is-multi' : ''}`}
+      role="img"
+      aria-label={`${goalCount} gol(s), ${info.goals.map((e) => matchMinute(e.minute, e.first_half_added)).join(', ')}`}
+      title={`Gols: ${info.goals.map((e) => matchMinute(e.minute, e.first_half_added)).join(', ')}`}
+    >
+      <FootballIcon size={layout === 'stacked' ? (goalCount > 1 ? 11 : 13) : 15} />
+      {goalCount > 1 && <b>{goalCount}</b>}
+    </span>
+  )
+  const yellowMarker = showYellow && (
+    <span
+      className="kit-marker marker-yellow"
+      role="img"
+      aria-label={`${info.yellow.length} cartão(ões) amarelo(s)`}
+      title={`Amarelo: ${info.yellow.map((e) => matchMinute(e.minute, e.first_half_added)).join(', ')}`}
+    >
+      <CardIcon double={info.yellow.length > 1} />
+    </span>
+  )
+  const redMarker = info.red && (
+    <span
+      className="kit-marker marker-red"
+      role="img"
+      aria-label="Cartão vermelho"
+      title={`Expulso aos ${matchMinute(info.red.minute, info.red.first_half_added)}`}
+    >
+      <CardIcon red />
+    </span>
+  )
+  const inMarker = info.entered && (
+    <span
+      className="kit-marker marker-in"
+      role="img"
+      aria-label={`Entrou aos ${matchMinute(info.entered.minute, info.entered.first_half_added)}`}
+      title={`Entrou aos ${matchMinute(info.entered.minute, info.entered.first_half_added)}`}
+    >
+      <ArrowUpRight size={layout === 'stacked' ? 13 : 14} />
+    </span>
+  )
+  const outMarker = info.left && (
+    <span
+      className="kit-marker marker-out"
+      role="img"
+      aria-label={`Saiu aos ${matchMinute(info.left.minute, info.left.first_half_added)}`}
+      title={`Saiu aos ${matchMinute(info.left.minute, info.left.first_half_added)}`}
+    >
+      <ArrowDownLeft size={layout === 'stacked' ? 13 : 14} />
+    </span>
+  )
+  const injuryMarker = info.injury && (
+    <span
+      className="kit-marker marker-injury"
+      role="img"
+      aria-label="Saiu lesionado"
+      title={`Lesão aos ${matchMinute(info.injury.minute, info.injury.first_half_added)}`}
+    >
+      <HeartPulse size={13} />
+    </span>
+  )
+  if (layout === 'stacked') {
+    const cards = [yellowMarker, redMarker].filter(Boolean)
+    const subs = [inMarker, outMarker, injuryMarker].filter(Boolean)
+    if (!cards.length && !subs.length && !goalMarker) return null
+    return (
+      <span className="player-markers player-markers-stacked player-markers-corner">
+        {!!cards.length && <span className="marker-corner marker-corner-tr">{cards}</span>}
+        {!!subs.length && <span className="marker-corner marker-corner-tl">{subs}</span>}
+        {goalMarker && <span className="marker-corner marker-corner-br">{goalMarker}</span>}
+      </span>
+    )
+  }
   return (
     <span className="player-markers">
-      {!!info.goals.length && (
-        <span
-          className="kit-marker marker-goal"
-          role="img"
-          aria-label={`${info.goals.length} gol(s), ${info.goals.map((e) => matchMinute(e.minute, e.first_half_added)).join(', ')}`}
-          title={`Gols: ${info.goals.map((e) => matchMinute(e.minute, e.first_half_added)).join(', ')}`}
-        >
-          <FootballIcon size={15} />
-          {info.goals.length > 1 && <b>{info.goals.length}</b>}
-        </span>
-      )}
-      {!!info.yellow.length && (
-        <span
-          className="kit-marker marker-yellow"
-          role="img"
-          aria-label={`${info.yellow.length} cartão(ões) amarelo(s)`}
-          title={`Amarelo: ${info.yellow.map((e) => matchMinute(e.minute, e.first_half_added)).join(', ')}`}
-        >
-          <CardIcon double={info.yellow.length > 1} />
-        </span>
-      )}
-      {info.red && (
-        <span
-          className="kit-marker marker-red"
-          role="img"
-          aria-label={info.red.second_yellow ? 'Expulso pelo segundo amarelo' : 'Cartão vermelho'}
-          title={`Expulso aos ${matchMinute(info.red.minute, info.red.first_half_added)}${info.red.second_yellow ? ' · Segundo amarelo' : ''}`}
-        >
-          <CardIcon red />
-        </span>
-      )}
-      {info.entered && (
-        <span
-          className="kit-marker marker-in"
-          role="img"
-          aria-label={`Entrou aos ${matchMinute(info.entered.minute, info.entered.first_half_added)}`}
-          title={`Entrou aos ${matchMinute(info.entered.minute, info.entered.first_half_added)}`}
-        >
-          <ArrowUpRight size={14} />
-        </span>
-      )}
-      {info.left && (
-        <span
-          className="kit-marker marker-out"
-          role="img"
-          aria-label={`Saiu aos ${matchMinute(info.left.minute, info.left.first_half_added)}`}
-          title={`Saiu aos ${matchMinute(info.left.minute, info.left.first_half_added)}`}
-        >
-          <ArrowDownLeft size={14} />
-        </span>
-      )}
-      {info.injury && (
-        <span
-          className="kit-marker marker-injury"
-          role="img"
-          aria-label="Saiu lesionado"
-          title={`Lesão aos ${matchMinute(info.injury.minute, info.injury.first_half_added)}`}
-        >
-          <HeartPulse size={13} />
-        </span>
-      )}
+      {goalMarker}
+      {yellowMarker}
+      {redMarker}
+      {inMarker}
+      {outMarker}
+      {injuryMarker}
     </span>
   )
 }

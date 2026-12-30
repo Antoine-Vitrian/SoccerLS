@@ -1,10 +1,38 @@
+.broadcast-tab-panel[hidden] {
+  display: none !important;
+}
+.broadcast-simulation-view {
+  min-width: 0;
+}
+.broadcast-simulation-view .broadcast-pitch-stage > .arena-panel {
+  min-height: 0;
+}
+.broadcast-feed-panel {
+  min-width: 0;
+}
+.broadcast-feed-panel .timeline {
+  max-height: min(72vh, 760px);
+}
 .broadcast-pitch-stage {
   grid-area: pitch;
   position: relative;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 .broadcast-pitch-stage > .arena-panel {
-  height: 100%;
+  height: auto;
+  flex: 0 0 auto;
+}
+.broadcast-pitch-stage > .match-moment {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  z-index: 1;
+  margin-top: 10px;
+  flex-shrink: 0;
 }
 .added-time-chip {
   display: inline-block;

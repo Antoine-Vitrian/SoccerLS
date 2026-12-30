@@ -77,9 +77,10 @@ export class RadarScene {
   private target: TrackingFrame | null = null
   private starts = new Map<string, Point>()
   private ballPosition: Point = { x: 50, y: 50 }
-  private ballStart: Point = { x: 50, y: 50 }
   private elapsed = 0
+  private broadcastProgress = 0
   private duration = 800
+  private halftimeMinute = 45
   private colors: string[]
   private options: Options = {
     names: false,
@@ -158,14 +159,18 @@ export class RadarScene {
       new Konva.RegularPolygon({ sides: 5, radius: 3.6, fill: '#203044' }),
     )
     this.actors.add(this.ball)
-    this.animation = new Konva.Animation(
-      (frame) => this.tick(Math.min(frame?.timeDiff || 16, 80)),
-      this.actors,
-    )
+    this.animation = new Konva.Animation(() => {
+      if (this.running && this.target) this.tick(0, true)
+    }, this.actors)
     this.observer = new ResizeObserver(() => this.resize())
     this.observer.observe(container)
     this.visibility = new IntersectionObserver(([entry]) => {
+      const returning = entry.isIntersecting && !this.visible
       this.visible = entry.isIntersecting
+      if (returning && this.target) {
+        this.elapsed = this.broadcastProgress * this.duration
+        this.tick(0, true)
+      }
       this.syncAnimation()
     })
     this.visibility.observe(container)
@@ -295,18 +300,6 @@ export class RadarScene {
           opacity: 0.65,
         }),
       )
-    pitch.add(
-      new Konva.Text({
-        x: 375,
-        y: 700,
-        width: 300,
-        text: 'S O C C E R L S   /   M A T C H D A Y',
-        align: 'center',
-        fontSize: 11,
-        fill: '#b5d5cf',
-        opacity: 0.4,
-      }),
-    )
     return pitch
   }
 
@@ -317,8 +310,10 @@ export class RadarScene {
   }
 
   private resize() {
-    const width = Math.max(240, this.container.clientWidth)
-    this.portrait = width < 560
+    const shell = this.container.parentElement
+    const available = Math.max(240, shell?.clientWidth || this.container.clientWidth)
+    this.portrait = available < 560
+    const width = Math.min(this.portrait ? 460 : 720, available)
     const baseWidth = this.portrait ? 800 : 1170
     const baseHeight = this.portrait ? 1170 : 800
     const scale = width / baseWidth
@@ -326,6 +321,11 @@ export class RadarScene {
     this.stage.scale({ x: scale, y: scale })
     this.grass.position({ x: 60, y: this.portrait ? 1110 : 60 })
     this.grass.rotation(this.portrait ? -90 : 0)
+    if (this.portrait) {
+      this.actors.clip({ x: 60, y: 60, width: 680, height: 1050 })
+    } else {
+      this.actors.clip({ x: 60, y: 60, width: 1050, height: 680 })
+    }
     this.renderPositions()
     this.stage.batchDraw()
   }
@@ -335,10 +335,11 @@ export class RadarScene {
     const group = new Konva.Group()
     const color = goalkeeper ? (side === 0 ? '#ffcf69' : '#74e5ce') : this.colors[side]
     const halo = new Konva.Circle({
-      radius: 23,
+      radius: 20,
       stroke: '#eaffad',
-      strokeWidth: 2,
-      opacity: 0.85,
+      strokeWidth: 1.5,
+      dash: [5, 4],
+      opacity: 0.55,
       visible: false,
       listening: false,
     })
@@ -440,6 +441,8 @@ export class RadarScene {
     const changed = this.lastMinute !== target.minute
     const first = this.lastMinute < 0
     this.current = target
+    this.broadcastProgress = clamp(match.frame_progress ?? 0, 0, 1)
+    this.halftimeMinute = 45 + (match.first_half_added ?? 0)
     const changedTeam =
       !changed &&
       previous?.fields.some((field, side) =>
@@ -448,11 +451,22 @@ export class RadarScene {
     const pitchPenalty = (frame: TrackingFrame) =>
       Boolean(
         frame.tracking.penalty &&
-          !frame.tracking.penalty.shootout &&
-          frame.tracking.actions?.some((action) => action.kind === 'foul'),
+        !frame.tracking.penalty.shootout &&
+        frame.tracking.actions?.some((action) => action.kind === 'foul'),
       )
     if (
-      first ||
+      first &&
+      !this.running &&
+      match.status === 'live' &&
+      this.options.motion &&
+      !target.tracking.penalty
+    ) {
+      this.queue = [target]
+      this.duration = Math.max(65, (match.step_seconds ?? 1.8) * 1000)
+      this.beginNext()
+      this.elapsed = clamp(match.frame_progress ?? 0, 0, 1) * this.duration
+      this.tick(0, true)
+    } else if (
       changedTeam ||
       match.status !== 'live' ||
       !this.options.motion ||
@@ -462,23 +476,35 @@ export class RadarScene {
       this.queue = []
       this.target = null
       this.setFrame(target, true)
-    } else if (changed) {
-      this.queue = frames.filter(
-        (f) => f.minute > this.lastMinute && (!f.tracking.penalty || pitchPenalty(f)),
-      )
-      if (this.queue.length > 1 && match.speed === 1) {
-        // Returning to the tab should not fast-forward several attacks in a second.
-        this.setFrame(this.queue[this.queue.length - 2], true)
-        this.queue = this.queue.slice(-1)
-      }
-      const budget = (match.step_seconds ?? 1) * 1000
-      this.duration = Math.max(65, budget / Math.max(1, this.queue.length))
+    } else if (changed || first) {
+      // The broadcast queue supplies consecutive scenes. Finish the final touch first.
+      if (this.target && this.elapsed < this.duration) this.tick(this.duration - this.elapsed)
+      this.queue = [target]
+      this.duration = Math.max(65, (match.step_seconds ?? 1.8) * 1000)
+      const previousFrame = frames.find((frame) => frame.minute === target.minute - 1)
+      if (previousFrame && (first || target.minute - this.lastMinute > 1))
+        this.setFrame(previousFrame, true)
       this.beginNext()
+      this.elapsed = clamp(match.frame_progress ?? 0, 0, 1) * this.duration
+      this.tick(0, true)
+    } else if (this.running && this.options.motion) {
+      this.duration = Math.max(65, (match.step_seconds ?? 1.8) * 1000)
+      if (!this.target && this.current) {
+        this.queue = [this.current]
+        this.beginNext()
+        this.elapsed = clamp(this.broadcastProgress, 0, 1) * this.duration
+      }
+      if (this.target) {
+        this.elapsed = clamp(this.broadcastProgress, 0, 1) * this.duration
+        this.tick(0, true)
+      }
     }
     this.lastMinute = target.minute
     this.syncAnimation()
-    this.renderPositions()
-    this.actors.batchDraw()
+    if (!this.running || !this.target) {
+      this.renderPositions()
+      this.actors.batchDraw()
+    }
   }
 
   private setFrame(frame: TrackingFrame, snap: boolean) {
@@ -524,10 +550,9 @@ export class RadarScene {
     this.elapsed = 0
     this.starts.clear()
     this.players.forEach((actor, key) => this.starts.set(key, { ...actor.position }))
-    this.ballStart = { ...this.ballPosition }
     if (this.target) {
       this.setFrame(this.target, false)
-      this.ballPath = [this.ballStart, ...this.target.tracking.path.slice(1)]
+      this.ballPath = this.target.tracking.path.map((point) => ({ ...point }))
       if (this.ballPath.length === 1) this.ballPath.push(this.target.tracking.ball)
       this.flight = 0
       const weights = this.target.tracking.actions?.map((a) => a.duration || 1) || []
@@ -559,19 +584,33 @@ export class RadarScene {
     if (kind === 'center_reset') return mix(start, end, t * t * (3 - 2 * t))
     if (kind === 'goal_kick_setup') return t < 0.42 ? start : end
     if (kind === 'corner_setup') return mix(start, end, Math.min(1, t / 0.45))
-    const bend = ['carry', 'hold', 'corner_setup', 'foul', 'offside', 'kickoff', 'throw_in', 'throw_in_setup', 'deflection'].includes(
-      kind || '',
-    )
+    const bend = [
+      'carry',
+      'hold',
+      'corner_setup',
+      'foul',
+      'offside',
+      'kickoff',
+      'throw_in',
+      'throw_in_setup',
+      'deflection',
+    ].includes(kind || '')
       ? 0
       : Math.sin(Math.PI * t) *
         Math.min(4, Math.max(0, Math.hypot(end.x - start.x, (end.y - start.y) * 0.65) - 17) * 0.14)
     return { x: spot.x, y: spot.y - bend }
   }
 
-  private tick(delta: number) {
-    if (!this.running || !this.options.motion || !this.visible || document.hidden || !this.target)
+  private tick(delta: number, force = false) {
+    if (
+      (!force && !this.running) ||
+      !this.options.motion ||
+      (!force && !this.visible) ||
+      document.hidden ||
+      !this.target
+    )
       return false
-    this.elapsed += delta
+    if (!force) this.elapsed += delta
     const p = clamp(this.elapsed / this.duration, 0, 1)
     const frame = this.target
     const count = this.ballPath.length - 1
@@ -653,10 +692,10 @@ export class RadarScene {
       if (carrier) {
         const direction =
           action.team_id === this.teams[0].id
-            ? frame.minute <= 45
+            ? frame.minute <= this.halftimeMinute
               ? 1
               : -1
-            : frame.minute <= 45
+            : frame.minute <= this.halftimeMinute
               ? -1
               : 1
         this.ballPosition = {
@@ -665,9 +704,12 @@ export class RadarScene {
         }
       }
     }
-    this.ball.rotation(this.ball.rotation() + delta * 0.2)
+    this.ball.rotation(this.ball.rotation() + (force ? 0.45 : delta * 0.2))
     this.renderPositions(frame)
-    if (p >= 1) this.beginNext()
+    if (p >= 1) {
+      if (this.queue.length) this.beginNext()
+      else this.elapsed = this.duration
+    }
     return true
   }
 
@@ -693,20 +735,10 @@ export class RadarScene {
         actor !== focus &&
           (this.options.names || this.options.selected === actor.key || this.hovered === actor.key),
       )
-      actor.halo.radius(actor === focus ? 23 + Math.sin(this.flight * Math.PI) * 5 : 23)
+      actor.halo.radius(actor === focus ? 20 + Math.sin(this.flight * Math.PI) * 3 : 20)
     })
-    this.targetLabel.visible(Boolean(focus?.group.visible()))
-    if (focus?.group.visible()) {
-      const spot = this.point(focus.position)
-      const label = this.targetLabel
-      label.getText().text(focus.name.text())
-      label.scale({ x: scale, y: scale })
-      const halfWidth = (label.width() * scale) / 2 + 6
-      label.position({
-        x: clamp(spot.x, halfWidth, (this.portrait ? 800 : 1170) - halfWidth),
-        y: spot.y - 28 * scale,
-      })
-    }
+    // Nome da jogada já aparece na faixa acima do campo — evita etiqueta flutuante sobre o gramado.
+    this.targetLabel.visible(false)
     this.ball.position(this.point(this.ballPosition))
     this.ball.scale({ x: scale, y: scale })
     this.ballHalo.visible(this.running)

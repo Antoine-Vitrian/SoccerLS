@@ -7,6 +7,7 @@ from .ratings import rate_players
 from .simulator import eligible_team
 from .tracking import TRACKING_VERSION, add_tracking
 from .rosters import resolve_callups
+from .broadcast import scene_timing
 
 
 def get_team(conn, team_id):
@@ -34,18 +35,26 @@ def match_row(conn, match_id):
     return dict(row)
 
 
+def frame_seconds(match, frame):
+    """Legacy preferences cannot change the shared broadcast pace."""
+    return scene_timing(frame)[1]
+
+
 def synchronize(conn, match):
     if match["status"] != "live": return match
     now = time.time()
     elapsed = match["elapsed"]
     simulation = json.loads(match['simulation'])
+    if simulation.get('tracking_version') != TRACKING_VERSION and match.get('snapshot'):
+        add_tracking(simulation, json.loads(match['snapshot']), seed=match['id'])
+        match['simulation'] = json.dumps(simulation, ensure_ascii=False)
+        conn.execute('UPDATE matches SET simulation=?, speed=1 WHERE id=?', (match['simulation'], match['id']))
     if not match["paused"] and match["anchor"] is not None:
         remaining = max(0, now - match['anchor'])
         while remaining > 0 and elapsed < match['duration']:
             index = min(int(elapsed), match['duration'])
             current = simulation['frames'][index]
-            seconds = current.get('playback_seconds', 1)
-            cost = seconds / match['speed']
+            cost = frame_seconds(match, current)
             needed = (index + 1 - elapsed) * cost
             if remaining + 1e-9 < needed:
                 elapsed += remaining / cost
@@ -64,6 +73,7 @@ def synchronize(conn, match):
 def match_summary(match):
     result = {key: match[key] for key in ("id", "league_id", "round", "home_id", "away_id", "status", "minute", "home_score", "away_score", "speed", "paused", "duration", "stage", "group_name")}
     result['first_half_added'] = json.loads(match['simulation']).get('first_half_added', 0) if match.get('simulation') else 0
+    result['speed'] = 1
     for key in ("winner_id", "shootout_home", "shootout_away"):
         result[key] = match.get(key) if match["status"] == "finished" else None
     for key, default in [('first_leg_id', None), ('leg', 1), ('leg_count', 1), ('tie_size', 0), ('neutral', 0)]:
@@ -71,7 +81,7 @@ def match_summary(match):
     return result
 
 
-def match_view(conn, match):
+def match_view(conn, match, after_minute=None):
     match = synchronize(conn, match)
     result = match_summary(match)
     league = settings_for(conn, match["league_id"])
@@ -108,10 +118,10 @@ def match_view(conn, match):
         regular_minute = min(match["minute"], next((e["minute"] for e in visible if e["type"] == "shootout_start"), match["minute"]))
         if not ratings: ratings = rate_players(snapshot, visible, regular_minute, frame["score"])
         result.update(home=snapshot[0], away=snapshot[1], events=visible, frame=frame, player_ratings=ratings)
-        result['tracking_frames'] = [{k: f[k] for k in ('minute', 'fields', 'tracking')}
-                                     for f in simulation['frames'][max(0, match['minute'] - 10):match['minute'] + 1]]
-        seconds = frame.get('playback_seconds', 1)
-        result['step_seconds'] = seconds / match['speed']
+        first_frame = max(0, match['minute'] - 10) if after_minute is None else max(0, min(after_minute + 1, match['minute']))
+        result['tracking_frames'] = [{**f, 'step_seconds': frame_seconds(match, f)}
+                                     for f in simulation['frames'][first_frame:match['minute'] + 1]]
+        result['step_seconds'] = frame_seconds(match, frame)
         result['frame_progress'] = max(0, min(1, match['elapsed'] - match['minute']))
         result['regular_duration'] = simulation.get('regular_duration', next((e['minute'] for e in simulation['events'] if e['type'] == 'shootout_start'), simulation['duration']))
     else:
@@ -180,6 +190,8 @@ def match_teams(conn, match):
 
 
 def league_view(conn, league_id):
+    if settings_for(conn, league_id).get('is_friendly'):
+        raise HTTPException(404, 'Amistosos não pertencem a um campeonato.')
     synchronize_league(conn, league_id)
     league = settings_for(conn, league_id)
     memberships = [dict(r) for r in conn.execute("SELECT team_id, group_name FROM league_teams WHERE league_id=? ORDER BY team_id", (league_id,))]

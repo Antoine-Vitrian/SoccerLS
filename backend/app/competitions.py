@@ -79,6 +79,7 @@ def build_table(team_ids, matches, names):
 
 
 def stage_label(stage, teams_left):
+    if stage == 'friendly': return 'Amistoso'
     if stage == 'third_place': return 'Terceiro lugar'
     if stage == "groups": return "Fase de grupos"
     if stage == "league": return "Pontos corridos"
@@ -105,7 +106,7 @@ def total_schedule(team_count, settings):
 def advance_competition(conn, league_id):
     """Called inside the caller's write transaction; safe to call repeatedly."""
     league = settings_for(conn, league_id)
-    if league["honors"]:
+    if league.get('is_friendly') or league["honors"]:
         return
     rows = [dict(r) for r in conn.execute("SELECT * FROM matches WHERE league_id=? ORDER BY round, id", (league_id,))]
     if not rows or any(r["status"] != "finished" for r in rows):

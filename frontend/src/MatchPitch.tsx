@@ -1,8 +1,11 @@
 import { lazy, Suspense, useState } from 'react'
-import { teamKit } from './TeamKits'
+import { goalkeeperKit, teamKit } from './TeamKits'
 import { matchColors } from './matchColors'
 import PositionRating from './PositionRating'
-import { ArrowLeftRight, CircleDot, HeartPulse, LayoutGrid, Shield, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowUpRight, CircleDot, HeartPulse, LayoutGrid, Shield, X } from 'lucide-react'
+import { positionLabel } from './competitionUtils'
+import { PlayerNumberKit } from './PlayerNumberKit'
+import './lineups-board.css'
 import { Crest, Pitch } from './components'
 import {
   CardIcon,
@@ -14,6 +17,10 @@ import {
 } from './MatchSymbols'
 import type { Bootstrap, Match, Player, Team } from './types'
 const MatchRadar = lazy(() => import('./MatchRadar'))
+
+function playerMatchKit(team: Team, player: Player, away: boolean) {
+  return player.position === 'GOL' ? goalkeeperKit(team) : teamKit(team, away)
+}
 
 export function MatchPitch({
   match,
@@ -122,7 +129,7 @@ export function MatchPitch({
                     title={`${p.name} · ${slot.position}`}
                   >
                     <PlayerKit
-                      kit={teamKit(team, side === 1)}
+                      kit={playerMatchKit(team, p, side === 1)}
                       player={p}
                       color={team.color}
                       teamId={team.id}
@@ -170,7 +177,11 @@ export function MatchPitch({
       {selected && (
         <div className="selected-player-detail">
           <PlayerKit
-            kit={teamKit(selected.team, selected.team.id === match.away.id)}
+            kit={playerMatchKit(
+              selected.team,
+              selected.player,
+              selected.team.id === match.away.id,
+            )}
             player={selected.player}
             color={selected.team.color}
             teamId={selected.team.id}
@@ -225,6 +236,73 @@ function playerDescription(match: Match, team: Team, p: Player) {
   return items.join(' · ') || 'Nenhum gol, cartão ou substituição registrado para este atleta.'
 }
 
+function reservePlayers(match: Match, team: Team) {
+  const starters = new Set(team.lineup.filter((id): id is string => !!id))
+  return team.players.filter((p) => !starters.has(p.id))
+}
+
+function sortReservePlayers(players: Player[], match: Match, teamId: number) {
+  return [...players].sort((a, b) => {
+    const aIn = playerEvents(match.events, teamId, a.id).entered
+    const bIn = playerEvents(match.events, teamId, b.id).entered
+    if (aIn && !bIn) return -1
+    if (!aIn && bIn) return 1
+    if (aIn && bIn) return aIn.minute - bIn.minute || a.number - b.number
+    return a.number - b.number
+  })
+}
+
+function ReservePlayerRow({
+  player,
+  team,
+  away,
+  match,
+}: {
+  player: Player
+  team: Team
+  away: boolean
+  match: Match
+}) {
+  const info = playerEvents(match.events, team.id, player.id)
+  const label = positionLabel[player.position] || player.position
+  return (
+    <div className={`reserve-player-row ${away ? 'is-away' : 'is-home'}`}>
+      <span className="reserve-kit-wrap">
+        <PlayerNumberKit team={team} player={player} compact />
+        <PlayerMarkers
+          layout="stacked"
+          playerId={player.id}
+          teamId={team.id}
+          events={match.events}
+        />
+      </span>
+      <div className="reserve-player-copy">
+        <strong>
+          {player.name}
+          {player.captain && <span className="captain-label">C</span>}
+        </strong>
+        <small>
+          {label} · nº {player.number}
+          {info.red ? ' · Expulso' : ''}
+          {info.injury ? ' · Lesionado' : ''}
+        </small>
+      </div>
+    </div>
+  )
+}
+
+function ReserveBenchHead({ team, away }: { team: Team; away: boolean }) {
+  return (
+    <div className={`reserve-bench-column-head ${away ? 'is-away' : ''}`}>
+      <Crest team={team} size={22} />
+      <span>
+        {team.short_name}
+        <small>{team.formation}</small>
+      </span>
+    </div>
+  )
+}
+
 export function MatchLineups({
   match,
   formations,
@@ -232,145 +310,84 @@ export function MatchLineups({
   match: Match
   formations: Bootstrap['formations']
 }) {
-  const [side, setSide] = useState(0)
-  const team = side === 0 ? match.home : match.away
-  const active = new Set(
-    match.frame ? match.frame.fields[side].map((p) => p.id) : team.lineup.filter(Boolean),
-  )
-  const entered = new Set(
-    match.events
-      .filter((e) => e.type === 'substitution' && e.team_id === team.id)
-      .map((e) => e.player_id),
-  )
-  const played = new Set([...team.lineup, ...entered])
-  const groups = [
-    { title: 'Em campo', players: team.players.filter((p) => active.has(p.id)), id: 'playing' },
-    {
-      title: 'Saíram de campo',
-      players: team.players.filter((p) => played.has(p.id) && !active.has(p.id)),
-      id: 'left',
-    },
-    {
-      title: 'Banco de reservas',
-      players: team.players.filter((p) => !played.has(p.id)),
-      id: 'bench',
-    },
-  ]
+  const teams = [match.home, match.away] as const
   return (
     <section className="panel broadcast-lineups">
       <div className="section-heading">
         <div>
           <h2>Os nomes do jogo</h2>
-          <p>Gols e cartões continuam registrados mesmo após a substituição.</p>
+          <p>
+            Titulares na posição em que começaram. Reservas abaixo: quem já entrou aparece no topo com
+            o minuto.
+          </p>
         </div>
         <Shield size={18} />
       </div>
       <div className="match-lineup-fields">
-        {[match.home, match.away].map((team, index) => (
+        {teams.map((team, index) => (
           <div key={team.id}>
             <h3>
-              <Crest team={team} size={24} />
-              {team.name} <small>{team.formation}</small>
+              <Crest team={team} size={22} />
+              <span>
+                {team.name} <small>{team.formation}</small>
+              </span>
             </h3>
             <Pitch
               team={team}
               slots={formations[team.formation]}
               field={match.frame?.fields[index]}
               awayKit={index === 1}
+              starterLineup
+              showMatchStatus
+              matchEvents={match.events}
+              teamId={team.id}
             />
           </div>
         ))}
       </div>
-      <div className="team-switch">
-        {[match.home, match.away].map((t, i) => (
-          <button key={t.id} className={side === i ? 'active' : ''} onClick={() => setSide(i)}>
-            <Crest team={t} size={23} />
-            {t.name}
-            <small>{t.formation}</small>
-          </button>
-        ))}
-      </div>
-      <div className="lineup-team-info">
-        <span>
-          <small>TÉCNICO</small>
-          {team.coach || 'Não informado'}
-        </span>
-        <span>
-          <small>ATAQUE</small>
-          {team.attack_strategy || 'Equilibrado'}
-        </span>
-        <span>
-          <small>DEFESA</small>
-          {team.defense_strategy || 'Equilibrada'}
-        </span>
-      </div>
-      <p className="help-text">
-        {match.frame?.tactics?.[side]?.manual_control
-          ? 'Trocas sob seu comando. Lesões ainda podem exigir substituições automáticas.'
-          : 'Trocas automáticas consideram cansaço, placar, GER e encaixe tático. Reservas de GER menor também têm chance de entrar.'}
-      </p>
-      <div className="broadcast-roster">
-        {groups
-          .filter((g) => g.players.length)
-          .map((group) => (
-            <div key={group.id} className={`roster-group roster-group-${group.id}`}>
-              <h3>
-                {group.title}
-                <span>{group.players.length}</span>
-              </h3>
-              {group.players.map((p) => {
-                const rating = match.player_ratings.find(
-                  (r) => r.team_id === team.id && r.id === p.id,
-                )
-                const info = playerEvents(match.events, team.id, p.id)
-                return (
-                  <div className="broadcast-player-row" key={p.id}>
-                    <PlayerKit
-                      kit={teamKit(team, side === 1)}
+      <div className="broadcast-reserves-board">
+        <h3>
+          Banco de reservas
+          <span>Gols e cartões seguem visíveis nas camisas</span>
+        </h3>
+        <div className="reserve-bench-columns">
+          {teams.map((team, index) => {
+            const away = index === 1
+            const players = sortReservePlayers(reservePlayers(match, team), match, team.id)
+            return (
+              <div key={team.id} className={`reserve-bench-column ${away ? 'is-away' : 'is-home'}`}>
+                <ReserveBenchHead team={team} away={away} />
+                {players.length ? (
+                  players.map((p) => (
+                    <ReservePlayerRow
+                      key={p.id}
                       player={p}
-                      color={team.color}
-                      teamId={team.id}
-                      markers={false}
+                      team={team}
+                      away={away}
+                      match={match}
                     />
-                    <div className="broadcast-player-name">
-                      <strong>
-                        {p.name}
-                        {p.captain && <span className="captain-label">C</span>}
-                      </strong>
-                      <small>
-                        {p.position}
-                        {info.entered
-                          ? ` · Entrou ${matchMinute(info.entered.minute, info.entered.first_half_added)}`
-                          : ''}
-                        {info.left
-                          ? ` · Saiu ${matchMinute(info.left.minute, info.left.first_half_added)}`
-                          : ''}
-                        {info.red ? ' · Expulso' : ''}
-                        {info.injury ? ' · Lesionado' : ''}
-                      </small>
-                    </div>
-                    <PlayerMarkers playerId={p.id} teamId={team.id} events={match.events} />
-                    {rating && (
-                      <b
-                        className={`match-rating ${rating.rating >= 7.5 ? 'great' : rating.rating < 5.5 ? 'poor' : ''}`}
-                      >
-                        {rating.rating.toFixed(1)}
-                      </b>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          ))}
-      </div>
-      {!!team.unavailable?.length && (
-        <div className="unavailable">
-          <HeartPulse size={16} />
-          <div>
-            <strong>Suspensos ou lesionados nesta partida</strong>
-            <p>{team.unavailable.map((p) => p.name).join(', ')}</p>
-          </div>
+                  ))
+                ) : (
+                  <p className="reserve-bench-empty">Todos os convocados estão em campo.</p>
+                )}
+              </div>
+            )
+          })}
         </div>
+      </div>
+      {teams.map(
+        (team) =>
+          !!team.unavailable?.length && (
+            <div key={team.id} className="unavailable">
+              <HeartPulse size={16} />
+              <div>
+                <strong>
+                  Indisponíveis · {team.short_name}
+                </strong>
+                <p>{team.unavailable!.map((p) => p.name).join(', ')}</p>
+              </div>
+            </div>
+          ),
       )}
     </section>
   )

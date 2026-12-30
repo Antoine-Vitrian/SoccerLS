@@ -1,14 +1,16 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { X, Shield, Check, ArrowUpRight, Play, Radio } from 'lucide-react'
-import type { Team, Slot, FieldPlayer, MatchSummary } from './types'
-import { Shirt, teamKit } from './TeamKits'
+import type { Team, Slot, FieldPlayer, MatchEvent, MatchSummary } from './types'
+import { teamSigla } from './teamLabels'
+import { Shirt, goalkeeperKit, teamKit } from './TeamKits'
+import { PlayerMarkers, playerEvents } from './MatchSymbols'
 import PositionRating from './PositionRating'
 
 export function Crest({
   team,
   size = 42,
 }: {
-  team?: Pick<Team, 'name' | 'short_name' | 'color' | 'logo'>
+  team?: Parameters<typeof teamSigla>[0] & { color?: string; logo?: string | null }
   size?: number
 }) {
   if (team?.logo)
@@ -41,7 +43,7 @@ export function Crest({
         />
         <path d="m24 13 2 4 4 .5-3 3 .7 4-3.7-2-3.7 2 .7-4-3-3 4-.5z" fill="currentColor" />
       </svg>
-      <b style={{ fontSize: Math.max(9, size * 0.235) }}>{team?.short_name || 'SLS'}</b>
+      <b style={{ fontSize: Math.max(9, size * 0.235) }}>{team ? teamSigla(team) : 'SLS'}</b>
     </span>
   )
 }
@@ -154,6 +156,10 @@ export function Pitch({
   awayKit = false,
   unavailableMap,
   showRoles = false,
+  starterLineup = false,
+  matchEvents,
+  teamId,
+  showMatchStatus = false,
 }: {
   team: Team
   slots: Slot[]
@@ -167,11 +173,17 @@ export function Pitch({
   dropSlot?: number | null
   awayKit?: boolean
   unavailableMap?: Record<string, string>
+  starterLineup?: boolean
+  matchEvents?: MatchEvent[]
+  teamId?: number
+  showMatchStatus?: boolean
 }) {
   const players = new Map(team.players.map((p) => [p.id, p]))
   const kit = teamKit(team, awayKit)
-  const entries =
-    field || team.lineup.flatMap((id, slot) => (id ? [{ id, slot, energy: 100, yellow: 0 }] : []))
+  const gkKit = goalkeeperKit(team)
+  const entries = starterLineup
+    ? team.lineup.flatMap((id, slot) => (id ? [{ id, slot, energy: 100, yellow: 0 }] : []))
+    : field || team.lineup.flatMap((id, slot) => (id ? [{ id, slot, energy: 100, yellow: 0 }] : []))
   return (
     <div
       className={`pitch ${interactive ? 'pitch-edit' : ''}`}
@@ -190,12 +202,21 @@ export function Pitch({
       {slots.map((slot, i) => {
         const entry = entries.find((p) => p.slot === i)
         const player = entry ? players.get(entry.id) : null
+        const liveEntry = field?.find((p) => p.slot === i && p.id === entry?.id)
         const unavailableReason = player ? unavailableMap?.[player.id] : undefined
+        const discipline =
+          player && matchEvents && teamId !== undefined
+            ? playerEvents(matchEvents, teamId, player.id)
+            : null
+        const yellowCount =
+          discipline?.red && (discipline.red.second_yellow || discipline.yellow.length >= 2)
+            ? 0
+            : (liveEntry?.yellow ?? entry?.yellow ?? 0)
         return (
           <button
             key={i}
             type="button"
-            className={`pitch-player ${selected === i ? 'selected' : ''} ${!player ? 'vacant' : ''} ${unavailableReason ? 'pitch-player-unavailable' : ''} ${draggedId && player?.id === draggedId ? 'lineup-drag-source' : ''} ${dropSlot === i ? 'lineup-drop-target' : ''}`}
+            className={`pitch-player ${selected === i ? 'selected' : ''} ${!player ? 'vacant' : ''} ${unavailableReason ? 'pitch-player-unavailable' : ''} ${draggedId && player?.id === draggedId ? 'lineup-drag-source' : ''} ${dropSlot === i ? 'lineup-drop-target' : ''} ${showMatchStatus ? 'pitch-player-status' : ''}`}
             data-lineup-slot={interactive ? i : undefined}
             onPointerDown={
               interactive && player && onPlayerPointerDown
@@ -214,23 +235,27 @@ export function Pitch({
             aria-label={`${slot.position}: ${player?.name || 'Selecionar jogador'}`}
           >
             <span className="shirt-holder">
-              <span className={`shirt ${i === 0 ? '' : 'shirt-uniform'}`}>
-                {i === 0 ? (
-                  player ? (
-                    player.number
-                  ) : interactive ? (
-                    '+'
-                  ) : (
-                    '—'
-                  )
-                ) : (
+              <span className="shirt shirt-uniform">
+                {player || interactive ? (
                   <>
-                    <Shirt kit={kit} />
+                    <Shirt kit={i === 0 ? gkKit : kit} />
                     <b>{player ? player.number : interactive ? '+' : '—'}</b>
                   </>
+                ) : (
+                  <b>—</b>
                 )}
-                {!!entry?.yellow && <i className="yellow-dot" />}
+                {!!yellowCount && !showMatchStatus && <i className="yellow-dot" />}
               </span>
+              {showMatchStatus && player && matchEvents && teamId !== undefined && (
+                <span className="pitch-status-markers">
+                  <PlayerMarkers
+                    layout="stacked"
+                    playerId={player.id}
+                    teamId={teamId}
+                    events={matchEvents}
+                  />
+                </span>
+              )}
                 {player?.captain && <i className="captain-dot">C</i>}
                 {showRoles && !!player?.penalty_order && (
                   <i className="penalty-dot" title={`${player.penalty_order}ª opção de pênalti`}>
@@ -260,7 +285,7 @@ export function Pitch({
                 : slot.position}
             </small>
             {player && <PositionRating player={player} assigned={slot.position} />}
-            {entry && (!interactive || field) && (
+            {entry && !starterLineup && (!interactive || field) && (
               <span className="energy-bar" title={`Energia ${entry.energy}%`}>
                 <i
                   style={{
@@ -317,7 +342,7 @@ export function Fixture({
       </div>
       <div className="fixture-sides">
         <div className="fixture-team home">
-          <span>{compact ? home.short_name : home.name}</span>
+          <span>{compact ? teamSigla(home) : home.name}</span>
           <Crest team={home} size={28} />
         </div>
         <b className={`fixture-score ${done || live ? 'has-score' : ''}`}>
@@ -330,7 +355,7 @@ export function Fixture({
         </b>
         <div className="fixture-team">
           <Crest team={away} size={28} />
-          <span>{compact ? away.short_name : away.name}</span>
+          <span>{compact ? teamSigla(away) : away.name}</span>
         </div>
       </div>
       <button

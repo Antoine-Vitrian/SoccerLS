@@ -29,7 +29,18 @@ def seed_database(conn):
                             "captain": j == 2,
                             "penalty_order": {9: 1, 8: 2, 10: 3}.get(j, 0),
                             "foot": "Esquerdo" if position in {"LE", "PE"} else "Direito", "nationality": "Brasil"})
-        team = Team(name=name, short_name=short, color=color, city=city, stadium=stadium, coach=coach, players=players, lineup=[p["id"] for p in players[:11]])
+        short_label = name.rsplit(" ", 1)[0] if " " in name else name
+        team = Team(
+            name=name,
+            sigla=short,
+            short_name=short_label,
+            color=color,
+            city=city,
+            stadium=stadium,
+            coach=coach,
+            players=players,
+            lineup=[p["id"] for p in players[:11]],
+        )
         cur = conn.execute("INSERT INTO teams(name, data) VALUES (?, ?)", (name, team.model_dump_json()))
         ids.append(cur.lastrowid)
     from .simulator import calendar

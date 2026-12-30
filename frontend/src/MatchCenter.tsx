@@ -9,12 +9,12 @@ import {
   ArrowUpRight,
   ArrowLeftRight,
   Activity,
-  Clock3,
   FastForward,
   Flag,
   HeartPulse,
   LayoutGrid,
   BarChart3,
+  CircleDot,
   Pause,
   Play,
   Radio,
@@ -32,6 +32,9 @@ import { matchColors } from './matchColors'
 import MatchChanges, { type MatchChangePayload } from './MatchChanges'
 import { CrowdControl, MatchMoment, useMatchAtmosphere } from './MatchAtmosphere'
 import ShootoutBoard from './ShootoutBoard'
+import './lineups-board.css'
+import useMatchPlayback from './useMatchPlayback'
+import type { LiveGame } from './CompactScoreboard'
 
 const eventNames: Record<string, string> = {
   goal: 'GOL',
@@ -86,15 +89,17 @@ export default function MatchCenter({
   onFinished,
   notify,
   onScoreVisibility,
+  onBroadcastScore,
 }: {
   id: number
   data: Bootstrap
   league: League | null
-  onBack: () => void
+  onBack: (friendly?: boolean) => void
   onOpen: (id: number) => void
   onFinished: () => void
   notify: (text: string, error?: boolean) => void
   onScoreVisibility: (hidden: boolean) => void
+  onBroadcastScore?: (score: LiveGame | null) => void
 }) {
   const { user, requireLogin } = useAuth()
   const scoreboardRef = useRef<HTMLElement | null>(null)
@@ -102,7 +107,9 @@ export default function MatchCenter({
   const [motion, setMotion] = useState(
     () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
-  const match = useBroadcastMatch(game, motion)
+  const [immediateResult, setImmediateResult] = useState(false)
+  const playback = useMatchPlayback(game, immediateResult)
+  const match = useBroadcastMatch(playback, motion)
   const inPenalty = !!match?.frame?.tracking?.penalty
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -113,10 +120,46 @@ export default function MatchCenter({
   const [resumeOnApply, setResumeOnApply] = useState(false)
   const matchViewRef = useRef<HTMLDivElement>(null)
   const finished = useRef(false)
+  const receivedMinute = useRef(-1)
   const revision = useRef(0)
   const commandPending = useRef(false)
   const callbacks = useRef({ onFinished })
   callbacks.current = { onFinished }
+  useEffect(() => {
+    onBroadcastScore?.(
+      match?.status === 'live'
+        ? {
+            id: match.id,
+            league_id: match.league_id,
+            minute: match.minute,
+            paused: match.paused,
+            first_half_added: match.first_half_added,
+            home: match.home,
+            away: match.away,
+            home_score: match.home_score,
+            away_score: match.away_score,
+            shootout: match.frame?.shootout ?? null,
+          }
+        : null,
+    )
+  }, [
+    match?.id,
+    match?.status,
+    match?.minute,
+    match?.paused,
+    match?.home_score,
+    match?.away_score,
+    match?.frame?.shootout?.[0],
+    match?.frame?.shootout?.[1],
+    onBroadcastScore,
+  ])
+  useEffect(() => () => onBroadcastScore?.(null), [onBroadcastScore])
+  useEffect(() => {
+    if (match?.status === 'finished' && !finished.current) {
+      finished.current = true
+      callbacks.current.onFinished()
+    }
+  }, [match?.status])
   useEffect(() => {
     if (!match || !scoreboardRef.current) return
     const observer = new IntersectionObserver(
@@ -134,24 +177,26 @@ export default function MatchCenter({
     let timer: ReturnType<typeof setTimeout>
     finished.current = false
     setShowChanges(false)
+    setImmediateResult(false)
     setMatch(null)
+    receivedMinute.current = -1
     async function poll() {
       const requestRevision = revision.current
       let delay = 1000
       try {
-        const game = await api<Match>(`/matches/${id}`)
+        let game = await api<Match>(`/matches/${id}`)
+        if (receivedMinute.current >= 0 && game.minute - receivedMinute.current > 10) {
+          game = await api<Match>(`/matches/${id}?after_minute=${receivedMinute.current}`)
+        }
         if (!active) return
         if (requestRevision === revision.current && !commandPending.current) {
           if (game.status === 'live' && !game.paused && game.step_seconds) {
             const untilNext = (1 - (game.frame_progress ?? 0)) * game.step_seconds * 1000
-            delay = Math.max(250, Math.min(1000, untilNext + 20))
+            delay = Math.max(180, Math.min(800, untilNext + 15))
           }
           setMatch(game)
+          receivedMinute.current = game.minute
           setError('')
-          if (game.status === 'finished' && !finished.current) {
-            finished.current = true
-            callbacks.current.onFinished()
-          }
           if (game.status === 'finished') return
         }
       } catch (e) {
@@ -165,17 +210,16 @@ export default function MatchCenter({
       clearTimeout(timer)
     }
   }, [id])
-  async function action(
-    type: string,
-    speed = 1,
-    openEditor = false,
-    lineups?: Record<string, string[]>,
-  ) {
+  async function action(type: string, openEditor = false, lineups?: Record<string, string[]>) {
     if (!user) {
       requireLogin(() => {})
       return
     }
     if (!match || busy) return
+    if (type === 'finish' && game?.status === 'finished') {
+      setImmediateResult(true)
+      return
+    }
     atmosphere.unlock()
     if (type === 'start' && !lineups && affectedTeamsForMatch(match).length > 0) {
       setShowPreMatch(true)
@@ -187,8 +231,12 @@ export default function MatchCenter({
     try {
       const updated =
         type === 'start'
-          ? await post<Match>(`/matches/${id}/start`, lineups ? { lineups } : undefined)
-          : await post<Match>(`/matches/${id}/control`, { action: type, speed })
+          ? await post<Match>(`/matches/${id}/start`, {
+              lineups,
+            })
+          : await post<Match>(`/matches/${id}/control`, { action: type })
+      if (type === 'finish') setImmediateResult(true)
+      if (type === 'start') receivedMinute.current = updated.minute
       setMatch(updated)
       setShowPreMatch(false)
       if (openEditor && updated.paused && updated.minute < (updated.regular_duration ?? 93)) {
@@ -237,9 +285,15 @@ export default function MatchCenter({
   if (!match) return <div className="loading-state">{error || 'Preparando o gramado…'}</div>
   const live = match.status === 'live',
     done = match.status === 'finished'
-  const nextId = league?.next_match_id
+  const friendly = match.stage === 'friendly'
+  const nextId = friendly ? null : league?.next_match_id
   const inShootout = match.events.some((e) => e.type === 'shootout_start')
-  const canEdit = !!user && live && !inShootout && match.minute < (match.regular_duration ?? 93)
+  const canEdit =
+    !!user &&
+    live &&
+    game?.status === 'live' &&
+    !inShootout &&
+    match.minute < (match.regular_duration ?? 93)
   const editing = showChanges && canEdit && !!match.paused
   const visibleEvents = match.events.filter((e) => keyMoments.has(e.type))
   const latestAdded = match.events.filter((e) => e.type === 'added_time').at(-1)
@@ -255,18 +309,20 @@ export default function MatchCenter({
     <div className="match-broadcast">
       <div className="page-heading match-heading">
         <div>
-          <button className="text-button back" onClick={onBack}>
+          <button className="text-button back" onClick={() => onBack(friendly)}>
             <ArrowLeft size={15} />
-            Voltar à liga
+            {friendly ? 'Voltar aos amistosos' : 'Voltar à liga'}
           </button>
           <span className="eyebrow broadcast-eyebrow">MATCHDAY · CENTRAL DA PARTIDA</span>
           <h1>É aqui que tudo acontece.</h1>
           <p>
-            {['knockout', 'third_place'].includes(match.stage)
-              ? match.stage_label
-              : match.stage === 'groups'
-                ? `Grupo ${match.group_name} · Rodada ${match.round}`
-                : `Rodada ${match.round}`}
+            {friendly
+              ? 'Amistoso'
+              : ['knockout', 'third_place'].includes(match.stage)
+                ? match.stage_label
+                : match.stage === 'groups'
+                  ? `Grupo ${match.group_name} · Rodada ${match.round}`
+                  : `Rodada ${match.round}`}
             <span className="dot-sep">·</span>
             {(match.leg_count || 1) === 2 && (
               <>
@@ -308,8 +364,12 @@ export default function MatchCenter({
           <span>
             <Trophy size={14} />
             {match.competition.name}
-            <i />
-            {match.competition.edition}ª edição
+            {!friendly && (
+              <>
+                <i />
+                {match.competition.edition}ª edição
+              </>
+            )}
           </span>
           <span>
             <Radio size={13} />
@@ -365,19 +425,25 @@ export default function MatchCenter({
           </div>
         </div>
         <div className="scoreboard-scorers">
-          {[match.home, match.away].map((t) => (
-            <div key={t.id} className="team-scorers" aria-label={`Autores dos gols de ${t.name}`}>
-              <FootballIcon size={14} />
-              <div>
-                {match.events.some((e) => e.type === 'goal' && e.team_id === t.id) ? (
-                  t.players
-                    .filter((p) =>
-                      match.events.some(
-                        (e) => e.type === 'goal' && e.team_id === t.id && e.player_id === p.id,
-                      ),
-                    )
-                    .map((p) => (
-                      <span key={p.id}>
+          {[match.home, match.away].map((t) => {
+            const scorers = t.players.filter((p) =>
+              match.events.some(
+                (e) => e.type === 'goal' && e.team_id === t.id && e.player_id === p.id,
+              ),
+            )
+            const expelled = t.players.filter((p) =>
+              match.events.some(
+                (e) => e.type === 'red' && e.team_id === t.id && e.player_id === p.id,
+              ),
+            )
+            return (
+              <div key={t.id} className="team-scorers" aria-label={`Gols e expulsões de ${t.name}`}>
+                <FootballIcon size={14} />
+                <div>
+                  {scorers.length ? (
+                    scorers.map((p) => (
+                      <span key={`g-${p.id}`} className="team-scorer-line">
+                        <i className="team-scorer-glyph" aria-hidden="true" />
                         <b>{p.number}</b>
                         <strong>{p.name}</strong>
                         <small>
@@ -394,16 +460,32 @@ export default function MatchCenter({
                         </small>
                       </span>
                     ))
-                ) : (
-                  <small>
-                    {match.status === 'scheduled'
-                      ? 'Os autores dos gols aparecem aqui'
-                      : 'Ainda sem gols'}
-                  </small>
-                )}
+                  ) : (
+                    <small>
+                      {match.status === 'scheduled'
+                        ? 'Os autores dos gols aparecem aqui'
+                        : 'Ainda sem gols'}
+                    </small>
+                  )}
+                  {expelled.map((p) => {
+                    const card = match.events.find(
+                      (e) => e.type === 'red' && e.team_id === t.id && e.player_id === p.id,
+                    )!
+                    return (
+                      <span key={`r-${p.id}`} className="team-scorer-line team-scorer-red">
+                        <i className="team-scorer-glyph" aria-hidden="true">
+                          <CardIcon red size={12} />
+                        </i>
+                        <b>{p.number}</b>
+                        <strong>{p.name}</strong>
+                        <small>{matchMinute(card.minute, match.first_half_added)}</small>
+                      </span>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
         <div className="match-progress">
           <i style={{ width: `${Math.min(100, (match.minute / match.duration) * 100)}%` }} />
@@ -431,36 +513,20 @@ export default function MatchCenter({
             <>
               <button
                 className="button button-secondary button-small"
-                disabled={busy || editing}
+                disabled={busy || editing || game?.status === 'finished'}
                 onClick={() => action(match.paused ? 'resume' : 'pause')}
               >
                 {match.paused ? <Play size={14} /> : <Pause size={14} />}{' '}
                 {match.paused ? 'Continuar' : 'Pausar'}
               </button>
-              <label className="speed-control">
-                <Clock3 size={14} />
-                <span>Velocidade</span>
-                <select
-                  aria-label="Velocidade da simulação"
-                  value={match.speed}
-                  disabled={busy}
-                  onChange={(e) => action('speed', +e.target.value)}
-                >
-                  {[1, 2, 5, 10].map((s) => (
-                    <option key={s} value={s}>
-                      {s}×
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <span className="clock-help">1× = 1 segundo por minuto · Pênaltis em destaque</span>
+              <span className="clock-help">Ritmo padrão · Jogadas completas</span>
               {canEdit && !editing && (
                 <button
                   type="button"
                   className="button button-secondary button-small"
                   disabled={busy}
                   onClick={() => {
-                    if (!match.paused) void action('pause', 1, true)
+                    if (!match.paused) void action('pause', true)
                     else {
                       setResumeOnApply(false)
                       setShowChanges(true)
@@ -505,6 +571,12 @@ export default function MatchCenter({
             </>
           )}
         </div>
+        {match.status === 'scheduled' && (
+          <p className="duration-note">
+            Transmissão em ritmo padrão, com tempo para acompanhar a construção e a conclusão de
+            cada jogada.
+          </p>
+        )}
       </section>
       <div
         ref={matchViewRef}
@@ -514,9 +586,10 @@ export default function MatchCenter({
       >
         {[
           { id: 'overview', name: 'Visão geral', icon: LayoutGrid },
-          { id: 'stats', name: 'Estatísticas', icon: BarChart3 },
+          { id: 'simulation', name: 'Simulação', icon: CircleDot },
           { id: 'lineups', name: 'Escalações', icon: Users },
-          { id: 'ratings', name: 'Notas da partida', icon: Trophy },
+          { id: 'stats', name: 'Estatísticas', icon: BarChart3 },
+          { id: 'ratings', name: 'Notas', icon: Trophy },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -537,7 +610,7 @@ export default function MatchCenter({
       {editing && (
         <MatchChanges
           key={match.id + ':' + match.minute + ':' + game?.events.length}
-          match={match}
+          match={game ?? match}
           formations={data.formations}
           onApply={applyChanges}
           busy={busy}
@@ -554,68 +627,85 @@ export default function MatchCenter({
           formations={data.formations}
           busy={busy}
           onClose={() => setShowPreMatch(false)}
-          onConfirm={(lineups) => void action('start', 1, false, lineups)}
+          onConfirm={(lineups) => void action('start', false, lineups)}
         />
       )}
-      {view === 'overview' && (
-        <>
-          <div className="broadcast-grid">
-            <div className="broadcast-pitch-stage">
-              <MatchPitch
-                match={match}
-                formations={data.formations}
-                motion={motion}
-                setMotion={setMotion}
-              />
-              <MatchMoment match={match} atmosphere={atmosphere} />
-            </div>
-            <section className="panel timeline-panel broadcast-timeline">
-              <div className="section-heading">
-                <div>
-                  <span className="eyebrow">LANCE A LANCE</span>
-                  <h2>
-                    <Activity size={17} />
-                    Minuto a minuto
-                  </h2>
-                </div>
-                <span className="timeline-curated">MOMENTOS DO JOGO</span>
-              </div>
-              {match.shootout_home !== null && <ShootoutBoard match={match} />}
-              <div className="timeline">
-                {visibleEvents.length ? (
-                  visibleEvents
-                    .map((event, index) => ({ event, index }))
-                    .reverse()
-                    .map(({ event, index }) => (
-                      <EventRow
-                        key={`${event.minute}-${index}`}
-                        match={match}
-                        event={event}
-                        away={event.team_id === match.away_id}
-                        team={
-                          event.team_id === match.home_id
-                            ? match.home
-                            : event.team_id === match.away_id
-                              ? match.away
-                              : undefined
-                        }
-                      />
-                    ))
-                ) : (
-                  <Empty
-                    title="Tudo pronto para a bola rolar"
-                    text="Acompanhe gols, cartões, substituições, pênaltis, acréscimos e os apitos da partida."
-                  />
-                )}
-              </div>
-            </section>
-          </div>
-        </>
-      )}
+      <div className="broadcast-tab-panel" hidden={view !== 'overview'}>
+        <MatchTimeline match={match} visibleEvents={visibleEvents} />
+      </div>
+      <div className="broadcast-tab-panel broadcast-simulation-view" hidden={view !== 'simulation'}>
+        <div className="broadcast-pitch-stage">
+          <MatchPitch
+            match={match}
+            formations={data.formations}
+            motion={motion}
+            setMotion={setMotion}
+          />
+          <MatchMoment match={match} atmosphere={atmosphere} />
+        </div>
+      </div>
       {view === 'stats' && <MatchStats match={match} />}
       {view === 'lineups' && <MatchLineups match={match} formations={data.formations} />}
       {view === 'ratings' && <MatchRatings match={match} />}
     </div>
+  )
+}
+
+function MatchTimeline({ match, visibleEvents }: { match: Match; visibleEvents: MatchEvent[] }) {
+  return (
+    <section className="panel timeline-panel broadcast-timeline broadcast-feed-panel">
+      <div className="section-heading">
+        <div>
+          <span className="eyebrow">LANCE A LANCE</span>
+          <h2>
+            <Activity size={17} />
+            Minuto a minuto
+          </h2>
+        </div>
+        <span className="timeline-curated">MOMENTOS DO JOGO</span>
+      </div>
+      {match.shootout_home !== null && <ShootoutBoard match={match} />}
+      <div className="timeline timeline-split">
+        {visibleEvents.length ? (
+          visibleEvents
+            .map((event, index) => ({ event, index }))
+            .reverse()
+            .map(({ event, index }) => {
+              const isHome = event.team_id === match.home_id
+              const isAway = event.team_id === match.away_id
+              const team = isHome ? match.home : isAway ? match.away : undefined
+              const minuteLabel = event.type.startsWith('shootout')
+                ? 'PEN'
+                : matchMinute(event.minute, match.first_half_added)
+              if (!isHome && !isAway) {
+                return (
+                  <div key={`${event.minute}-${index}`} className="timeline-split-neutral">
+                    <EventRow match={match} event={event} team={team} split />
+                  </div>
+                )
+              }
+              return (
+                <div key={`${event.minute}-${index}`} className="timeline-split-row">
+                  <div className="timeline-split-cell is-home">
+                    {isHome && (
+                      <EventRow match={match} event={event} team={team} away={false} split />
+                    )}
+                  </div>
+                  <div className="timeline-split-minute">{minuteLabel}</div>
+                  <div className="timeline-split-cell is-away">
+                    {isAway && <EventRow match={match} event={event} team={team} away split />}
+                  </div>
+                </div>
+              )
+            })
+        ) : (
+          <Empty
+            title="Tudo pronto para a bola rolar"
+            text="Acompanhe gols, cartões, substituições, pênaltis, acréscimos e os apitos da partida."
+          />
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -624,11 +714,13 @@ function EventRow({
   event,
   team,
   away = false,
+  split = false,
 }: {
   match: Match
   event: MatchEvent
   team?: Team
   away?: boolean
+  split?: boolean
 }) {
   const [replay, setReplay] = useState(false)
   const p = team?.players.find((p) => p.id === event.player_id)
@@ -650,12 +742,14 @@ function EventRow({
       <Activity size={16} />
     )
   return (
-    <article className={`event event-${event.type}`}>
-      <span className="event-minute">
-        {event.type.startsWith('shootout')
-          ? 'PEN'
-          : matchMinute(event.minute, match.first_half_added)}
-      </span>
+    <article className={`event event-${event.type} ${split ? 'event-split' : ''}`}>
+      {!split && (
+        <span className="event-minute">
+          {event.type.startsWith('shootout')
+            ? 'PEN'
+            : matchMinute(event.minute, match.first_half_added)}
+        </span>
+      )}
       <span className="event-icon">{icon}</span>
       <div className="event-body">
         <div className="event-type">
@@ -717,9 +811,7 @@ function EventRow({
                   : event.type === 'yellow'
                     ? 'Advertido com cartão amarelo.'
                     : event.type === 'red'
-                      ? event.second_yellow
-                        ? 'Expulso pelo segundo cartão amarelo.'
-                        : 'Expulso com cartão vermelho direto.'
+                      ? 'Expulso com cartão vermelho.'
                       : event.text}
               </p>
             </div>

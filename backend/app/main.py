@@ -13,8 +13,9 @@ from fastapi.staticfiles import StaticFiles
 from .constants import FORMATIONS, POSITIONS
 from .countries import country_code, national_country_key
 from .db import connection, init_db
-from .schemas import CompetitionSettings, ConfirmDelete, Controls, LeagueCreate, Team, MatchChanges
+from .schemas import CompetitionSettings, ConfirmDelete, Controls, LeagueCreate, Team, MatchChanges, StartMatch
 from .auth import current_user, router as auth_router
+from .friendlies import router as friendlies_router
 from .competitions import create_schedule, settings_for
 from .migrations import upgrade
 from .seed import seed_database
@@ -34,6 +35,7 @@ async def lifespan(app):
 
 app = FastAPI(title="SoccerLS", version="2.0.0", lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(friendlies_router)
 
 
 @app.middleware("http")
@@ -76,7 +78,7 @@ def bootstrap():
             teams.append({**team, "rating": rating(team), "ready_error": ready_error(team)})
         competition_names = {r["id"]: r["name"] for r in conn.execute("SELECT id,name FROM competitions")}
         leagues = []
-        for row in conn.execute("SELECT id FROM leagues ORDER BY id DESC").fetchall():
+        for row in conn.execute("SELECT id FROM leagues WHERE is_friendly=0 ORDER BY id DESC").fetchall():
             synchronize_league(conn, row["id"])
             league = settings_for(conn, row["id"])
             tids = [r[0] for r in conn.execute("SELECT team_id FROM league_teams WHERE league_id=?", (row["id"],))]
@@ -92,15 +94,12 @@ def save_team(conn, team, team_id=None):
             other = json.loads(row["data"])
             if other.get("kind") == "national" and national_country_key(other.get("country") or "Brasil") == key:
                 raise HTTPException(409, f"Já existe uma seleção de {other.get('country') or team.country}. Cada país tem apenas uma seleção.")
-        team = team.model_copy(update={"short_name": country_code(team.country), "city": ""})
+        team = team.model_copy(update={"sigla": country_code(team.country), "city": ""})
     if team_id is not None:
         get_team(conn, team_id)
         for match in conn.execute("SELECT * FROM matches WHERE status='live' AND (home_id=? OR away_id=?)", (team_id, team_id)).fetchall():
             if synchronize(conn, dict(match))["status"] == "live":
                 raise HTTPException(409, "Aguarde o fim da partida para editar este time.")
-        has_leagues = conn.execute("SELECT 1 FROM league_teams WHERE team_id=?", (team_id,)).fetchone()
-        if has_leagues and ready_error(team.model_dump()):
-            raise HTTPException(422, ready_error(team.model_dump()))
     try:
         if team_id is None:
             team_id = conn.execute("INSERT INTO teams(name, data) VALUES (?, ?)", (team.name, team.model_dump_json())).lastrowid
@@ -234,7 +233,7 @@ def all_players(country: str | None = None):
 @app.get("/api/hall")
 def hall_of_champions(competition_id: int | None = None):
     with connection(write=True) as conn:
-        for row in conn.execute("SELECT id FROM leagues WHERE honors IS NULL").fetchall():
+        for row in conn.execute("SELECT id FROM leagues WHERE honors IS NULL AND is_friendly=0").fetchall():
             synchronize_league(conn, row[0])
         result = []
         for row in conn.execute("SELECT id FROM leagues WHERE honors IS NOT NULL ORDER BY completed_at DESC, id DESC").fetchall():
@@ -325,13 +324,13 @@ def get_league(league_id: int):
 
 
 @app.get("/api/matches/{match_id}")
-def get_match(match_id: int):
+def get_match(match_id: int, after_minute: int | None = None):
     with connection(write=True) as conn:
-        return match_view(conn, match_row(conn, match_id))
+        return match_view(conn, match_row(conn, match_id), after_minute=after_minute)
 
 
 @app.post("/api/matches/{match_id}/start")
-def start_match(match_id: int, payload: dict | None = Body(default=None)):
+def start_match(match_id: int, payload: StartMatch | None = Body(default=None)):
     with connection(write=True) as conn:
         match = match_row(conn, match_id)
         synchronize_league(conn, match["league_id"])
@@ -342,7 +341,7 @@ def start_match(match_id: int, payload: dict | None = Body(default=None)):
         if next_game[0] != match_id:
             raise HTTPException(409, "Simule primeiro a próxima partida do calendário.")
         teams = match_teams(conn, match)
-        custom_lineups = (payload or {}).get("lineups") or {}
+        custom_lineups = payload.lineups if payload else {}
         for team in teams:
             override = custom_lineups.get(str(team["id"]))
             if not override:
@@ -364,6 +363,7 @@ def start_match(match_id: int, payload: dict | None = Body(default=None)):
         # Crests are loaded by reference; avoid duplicating large uploads per match.
         snapshot = [{**team, "logo": None} for team in teams]
         shootout = result["shootout"] or [None, None]
+        conn.execute('UPDATE matches SET speed=1 WHERE id=?', (match_id,))
         conn.execute("UPDATE matches SET status='live', simulation=?, events=?, snapshot=?, anchor=?, duration=?, winner_id=?, shootout_home=?, shootout_away=?, player_ratings=? WHERE id=?", (json.dumps(result, ensure_ascii=False), json.dumps(result["events"], ensure_ascii=False), json.dumps(snapshot, ensure_ascii=False), time.time(), result["duration"], result["winner_id"], *shootout, json.dumps(result["player_ratings"], ensure_ascii=False), match_id))
         return match_view(conn, match_row(conn, match_id))
 
@@ -376,8 +376,6 @@ def control_match(match_id: int, payload: Controls):
             raise HTTPException(409, "Esta partida não está em andamento.")
         if payload.action == "finish":
             conn.execute("UPDATE matches SET elapsed=duration, paused=0, anchor=? WHERE id=?", (time.time(), match_id))
-        elif payload.action == "speed":
-            conn.execute("UPDATE matches SET speed=? WHERE id=?", (payload.speed, match_id))
         else:
             conn.execute("UPDATE matches SET paused=? WHERE id=?", (int(payload.action == "pause"), match_id))
         return match_view(conn, match_row(conn, match_id))

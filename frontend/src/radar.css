@@ -1,10 +1,27 @@
 .match-radar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   background: #091725;
   border: 1px solid #6c97b72b;
   border-radius: 12px;
-  overflow: hidden;
+  overflow: visible;
   margin-top: 16px;
   min-width: 0;
+}
+.radar-board {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid #ffffff0c;
+}
+.radar-details {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: #091725;
+  border-radius: 0 0 12px 12px;
+  overflow: hidden;
 }
 .radar-topline {
   display: flex;
@@ -118,7 +135,7 @@
   color: #95afc6;
 }
 .radar-sequence ol {
-  height: 102px;
+  height: 88px;
   overflow: auto;
   margin: 0;
   padding: 0;
@@ -232,6 +249,35 @@
   position: relative;
   background: #081b20;
   container-type: inline-size;
+  width: 100%;
+  max-width: min(100%, 720px);
+  margin-inline: auto;
+  aspect-ratio: 1170 / 800;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+@container (max-width: 559px) {
+  .radar-canvas-shell {
+    aspect-ratio: 800 / 1170;
+    max-width: min(100%, 460px);
+  }
+}
+.radar-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.broadcast-simulation-view .arena-heading,
+.broadcast-simulation-view .arena-teams {
+  display: none;
+}
+.broadcast-simulation-view .arena-panel {
+  padding-top: 0;
+  overflow: visible;
+}
+.broadcast-simulation-view .match-radar {
+  margin-top: 0;
 }
 .goal-screen {
   position: absolute;
@@ -331,12 +377,10 @@
     animation: none;
   }
 }
-.radar-canvas {
-  width: 100%;
-  line-height: 0;
-}
 .radar-canvas canvas {
   display: block;
+  width: 100% !important;
+  height: 100% !important;
 }
 .radar-attack-direction {
   position: absolute;

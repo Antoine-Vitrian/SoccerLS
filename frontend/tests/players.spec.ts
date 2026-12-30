@@ -12,6 +12,7 @@ test('filtra e ordena todas as colunas do elenco e escala jogadores pela tabela'
     'Posição',
     'Idade',
     'GER',
+    'Valor',
     'Nacionalidade',
     'Pé',
     'Função',
@@ -33,7 +34,7 @@ test('filtra e ordena todas as colunas do elenco e escala jogadores pela tabela'
   for (const row of await rows.all()) await expect(row.locator('td').nth(2)).toHaveText('GOL')
   await page.getByRole('button', { name: 'Limpar busca', exact: true }).click()
   await table.getByRole('button', { name: 'Idade', exact: true }).click()
-  const ages = await table.locator('tbody tr td:nth-child(5)').allTextContents()
+  const ages = await table.locator('tbody tr td:nth-child(6)').allTextContents()
   expect(ages.map(Number)).toEqual(ages.map(Number).sort((a, b) => a - b))
   await page.getByRole('button', { name: 'Novo jogador', exact: true }).click()
   await expect(page.getByLabel('Resistência física (1–99)', { exact: true })).toHaveCount(0)
@@ -41,6 +42,13 @@ test('filtra e ordena todas as colunas do elenco e escala jogadores pela tabela'
   await page.getByRole('tab', { name: 'Escalação', exact: true }).click()
   await page.locator('.pitch-player').nth(1).click()
   const picker = page.getByRole('table', { name: 'Jogadores para escalar', exact: true })
+  await expect(picker.getByRole('columnheader', { name: 'Posição' })).toBeVisible()
+  await expect(picker.getByRole('columnheader', { name: 'GER' })).toBeVisible()
+  expect(
+    await page
+      .locator('.lineup-player-list .table-scroll')
+      .evaluate((element) => element.scrollWidth <= element.clientWidth),
+  ).toBeTruthy()
   await picker.getByRole('button', { name: 'GER', exact: true }).click()
   await page.getByLabel('Buscar jogador para escalar', { exact: true }).fill('Reserva')
   const choice = picker.locator('tbody tr').first()

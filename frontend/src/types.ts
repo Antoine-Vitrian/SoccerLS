@@ -33,15 +33,19 @@ export type Team = {
   kind?: 'club' | 'national'
   id: number
   name: string
+  sigla?: string
   short_name: string
   city: string
   country: string
   stadium: string
   coach: string
+  coach_country?: string
   assistant_coach?: string
+  assistant_coach_country?: string
   color: string
   home_kit?: Kit
   away_kit?: Kit
+  gk_kit?: Kit
   logo: string | null
   formation: string
   mentality: string
@@ -294,7 +298,17 @@ export type Tracking = {
   restart?: { kind: string; team_id: number; taker_id: string | null } | null
   penalty?: Penalty
 }
-export type TrackingFrame = { minute: number; fields: FieldPlayer[][]; tracking: Tracking }
+export type TrackingFrame = {
+  minute: number
+  fields: FieldPlayer[][]
+  tracking: Tracking
+  step_seconds?: number
+  playback_seconds?: number
+  score?: number[]
+  stats?: Record<string, number>[]
+  shootout?: number[]
+  tactics?: NonNullable<Match['frame']>['tactics']
+}
 export type Match = MatchSummary & {
   step_seconds?: number
   frame_progress?: number
@@ -310,6 +324,7 @@ export type Match = MatchSummary & {
   tracking_frames?: TrackingFrame[]
   frame: {
     minute: number
+    playback_seconds?: number
     score: number[]
     stats: Record<string, number>[]
     fields: FieldPlayer[][]

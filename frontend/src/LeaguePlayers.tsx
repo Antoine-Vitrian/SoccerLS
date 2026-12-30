@@ -3,6 +3,7 @@ import { Search } from 'lucide-react'
 import { Crest, Empty } from './components'
 import { normalize } from './competitionUtils'
 import TablePagination, { paginateSlice } from './TablePagination'
+import { formatMarketValue } from './marketValue'
 import type { League, Team } from './types'
 
 export default function LeaguePlayers({ league, teams }: { league: League; teams: Team[] }) {
@@ -140,6 +141,7 @@ export default function LeaguePlayers({ league, teams }: { league: League; teams
                 <tr>
                   <th>Jogador</th>
                   <th>Posição</th>
+                  <th>Valor</th>
                   <th>Situação</th>
                   <th>Jogos</th>
                   <th>Min</th>
@@ -156,6 +158,9 @@ export default function LeaguePlayers({ league, teams }: { league: League; teams
                       <strong>{r.player.name}</strong>
                     </td>
                     <td>{r.player.position}</td>
+                    <td>
+                      <span className="market-value">{formatMarketValue(r.player)}</span>
+                    </td>
                     <td>
                       <span
                         className={`situation-badge ${r.injured ? 'situation-injured' : r.suspended ? 'situation-suspended' : 'situation-ok'}`}
@@ -181,7 +186,7 @@ export default function LeaguePlayers({ league, teams }: { league: League; teams
                 ))}
                 {!rows.length && (
                   <tr>
-                    <td colSpan={9} className="muted">
+                    <td colSpan={10} className="muted">
                       Nenhum atleta encontrado para este filtro.
                     </td>
                   </tr>

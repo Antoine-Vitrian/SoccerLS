@@ -5,13 +5,26 @@ import type { Player } from './types'
 import './players.css'
 import PositionRating from './PositionRating'
 import { positionRating } from './positionFit'
+import { formatMarketValue, marketValueMillions } from './marketValue'
+import { PlayerNumberKit } from './PlayerNumberKit'
+import type { Team } from './types'
 
-type Column = 'number' | 'name' | 'position' | 'age' | 'ability' | 'nationality' | 'foot' | 'role'
+type Column =
+  | 'number'
+  | 'name'
+  | 'position'
+  | 'age'
+  | 'ability'
+  | 'market'
+  | 'nationality'
+  | 'foot'
+  | 'role'
 const columns: { key: Column; label: string }[] = [
   { key: 'number', label: 'Nº' },
   { key: 'name', label: 'Jogador' },
   { key: 'position', label: 'Posição' },
   { key: 'ability', label: 'GER' },
+  { key: 'market', label: 'Valor' },
   { key: 'age', label: 'Idade' },
   { key: 'nationality', label: 'Nacionalidade' },
   { key: 'foot', label: 'Pé' },
@@ -19,28 +32,35 @@ const columns: { key: Column; label: string }[] = [
 ]
 
 export default function PlayerTable({
+  team,
   players,
   lineup,
   actions,
   initialSort = 'number',
   label = 'Elenco',
+  visibleColumns,
   onPlayerPointerDown,
   draggedId,
   onPlayerSelect,
   selectedPlayerId,
   targetPosition,
 }: {
+  team: Team
   players: Player[]
   lineup: (string | null)[]
   actions?: (player: Player) => ReactNode
   initialSort?: Column
   label?: string
+  visibleColumns?: Column[]
   onPlayerPointerDown?: (id: string, event: PointerEvent<HTMLElement>) => void
   draggedId?: string | null
   onPlayerSelect?: (id: string) => void
   selectedPlayerId?: string | null
   targetPosition?: string
 }) {
+  const activeColumns = visibleColumns
+    ? columns.filter((column) => visibleColumns.includes(column.key))
+    : columns
   const [query, setQuery] = useState('')
   const [position, setPosition] = useState('')
   const [sort, setSort] = useState<Column>(initialSort)
@@ -64,12 +84,16 @@ export default function PlayerTable({
           .join(' · ')
       : key === 'ability'
         ? positionRating(p, targetPosition).overall
-        : p[key]
+        : key === 'market'
+          ? marketValueMillions(p)
+          : p[key]
   const shown = players
     .filter(
       (p) =>
         (!position || p.position === position) &&
-        normalize(columns.map((c) => value(p, c.key)).join(' ')).includes(normalize(query.trim())),
+        normalize(activeColumns.map((c) => value(p, c.key)).join(' ')).includes(
+          normalize(query.trim()),
+        ),
     )
     .sort((a, b) => {
       const av = value(a, sort),
@@ -128,11 +152,14 @@ export default function PlayerTable({
           GER ao atuar como {targetPosition}. A seta indica a perda em relação ao geral natural.
         </p>
       )}
-      <div className="table-scroll">
-        <table className="roster-table player-browser-table" aria-label={label}>
+      <div className={`table-scroll${visibleColumns ? ' table-scroll-fit' : ''}`}>
+        <table
+          className={`roster-table player-browser-table${visibleColumns ? ' player-browser-table-fit' : ''}`}
+          aria-label={label}
+        >
           <thead>
             <tr>
-              {columns.map(({ key, label: title }) => (
+              {activeColumns.map(({ key, label: title }) => (
                 <th
                   key={key}
                   aria-sort={sort === key ? (descending ? 'descending' : 'ascending') : 'none'}
@@ -185,14 +212,21 @@ export default function PlayerTable({
                     : undefined
                 }
               >
-                {columns.map(({ key }) => (
-                  <td key={key}>
-                    {key === 'name' ? (
+                {activeColumns.map(({ key }) => (
+                  <td key={key} className={key === 'number' ? 'roster-number-cell' : undefined}>
+                    {key === 'number' ? (
+                      <PlayerNumberKit
+                        team={team}
+                        player={p}
+                        assigned={targetPosition}
+                        compact
+                      />
+                    ) : key === 'name' ? (
                       <strong>{p.name}</strong>
                     ) : key === 'ability' ? (
-                      <span className="rating">
-                        <PositionRating player={p} assigned={targetPosition} />
-                      </span>
+                      <PositionRating player={p} assigned={targetPosition} tone="team" />
+                    ) : key === 'market' ? (
+                      <span className="market-value">{formatMarketValue(p)}</span>
                     ) : key === 'role' ? (
                       <span className="role-badges">
                         {p.captain && <b title="Capitão">C</b>}

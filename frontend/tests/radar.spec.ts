@@ -75,6 +75,7 @@ test('defesa para escanteio e cartão mantêm cobrança, posse e nomes corretos'
   }
   await page.route('**/api/matches/8989', (route) => route.fulfill({ json: game }))
   await page.goto('/#match/8989')
+  await page.getByRole('tab', { name: 'Simulação', exact: true }).click()
   const radar = page.locator('.match-radar')
   await expect(radar.locator('canvas')).toHaveCount(2)
   await expect(radar).toHaveAttribute('data-restart', 'corner')
@@ -110,6 +111,8 @@ test('defesa para escanteio e cartão mantêm cobrança, posse e nomes corretos'
   game.minute = 2
   game.frame = { ...game.frame!, minute: 2, tracking: foul }
   game.tracking_frames!.push({ minute: 2, fields, tracking: foul })
+  await page.reload()
+  await page.getByRole('tab', { name: 'Simulação', exact: true }).click()
   await expect(radar).toHaveAttribute('data-restart', 'free_kick')
   await expect(radar).toHaveAttribute('data-possession-team', String(base.away.id))
   await expect(radar).toHaveAttribute('data-carrier', taker)
@@ -127,7 +130,7 @@ test('defesa para escanteio e cartão mantêm cobrança, posse e nomes corretos'
 })
 
 test('campo 2D anima a partida, congela ao pausar e funciona no celular', async ({ page }) => {
-  test.setTimeout(45000)
+  test.setTimeout(60000)
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   const league = await (
@@ -140,6 +143,7 @@ test('campo 2D anima a partida, congela ao pausar e funciona no celular', async 
   await page.addInitScript((id) => localStorage.setItem('soccerls-league', String(id)), league.id)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto(`/#match/${matchId}`)
+  await page.getByRole('tab', { name: 'Simulação', exact: true }).click()
   const radar = page.locator('.match-radar')
   await expect(radar).toHaveAttribute('data-player-count', '22')
   await expect(radar.locator('canvas')).toHaveCount(2)
@@ -147,7 +151,7 @@ test('campo 2D anima a partida, congela ao pausar e funciona no celular', async 
   await page.getByRole('button', { name: 'Simular jogo', exact: true }).click()
   await expect(radar).toHaveAttribute('data-state', 'playing')
   await expect
-    .poll(async () => Number(await radar.getAttribute('data-minute')), { timeout: 15000 })
+    .poll(async () => Number(await radar.getAttribute('data-minute')), { timeout: 25000 })
     .toBeGreaterThan(1)
   const canvas = radar.locator('canvas').last()
   const snapshot1 = await canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL())
@@ -194,14 +198,15 @@ test('campo 2D anima a partida, congela ao pausar e funciona no celular', async 
   await page.setViewportSize({ width: 1440, height: 1080 })
   await page.screenshot({ path: test.info().outputPath('radar-desktop.png'), fullPage: true })
   await page.reload()
+  await page.getByRole('tab', { name: 'Simulação', exact: true }).click()
   await expect(radar).toHaveAttribute('data-state', 'pausado')
   expect([
     await radar.getAttribute('data-ball-x'),
     await radar.getAttribute('data-ball-y'),
   ]).toEqual(ball)
   await page.getByRole('button', { name: 'Continuar', exact: true }).click()
-  await page.getByLabel('Velocidade da simulação').selectOption('10')
-  await expect(radar.locator('.radar-speed')).toHaveText('10×')
+  await expect(page.getByLabel('Velocidade da simulação')).toHaveCount(0)
+  await expect(radar.locator('.radar-speed')).toHaveText('Ritmo padrão')
   await page.getByRole('button', { name: 'Ir ao resultado', exact: true }).click()
   await expect(radar).toHaveAttribute('data-state', 'encerrado')
   expect(errors).toEqual([])
@@ -245,6 +250,7 @@ test('acompanha cada passe na sequência correta e guarda o histórico', async (
   await page.route('**/api/matches/7878', (route) => route.fulfill({ json: game }))
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/#match/7878')
+  await page.getByRole('tab', { name: 'Simulação', exact: true }).click()
   const radar = page.locator('.match-radar')
   await expect(radar.locator('canvas')).toHaveCount(2)
   await radar.scrollIntoViewIfNeeded()

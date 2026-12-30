@@ -30,20 +30,27 @@ import {
   LogIn,
   LogOut,
   Trash2,
+  LayoutGrid,
+  List,
+  Gamepad2,
 } from 'lucide-react'
 import { api } from './api'
 import { Crest, Empty, Fixture, Modal } from './components'
 import TeamEditor from './TeamEditor'
+import TeamList from './TeamList'
+import './teams.css'
 import DeleteTeamDialog from './DeleteTeamDialog'
 import MatchCenter from './MatchCenter'
+import Friendlies from './Friendlies'
 import Statistics from './SeasonStatistics'
 import Standings from './Standings'
 import TablePage from './TablePage'
 import LeagueManager from './LeagueManager'
 import LeaguePlayers from './LeaguePlayers'
 import { StarRating, ratingColor, sectorRatings } from './TeamRatings'
+import { teamSigla } from './teamLabels'
 import LoginPage from './LoginPage'
-import CompactScoreboard from './CompactScoreboard'
+import CompactScoreboard, { type LiveGame } from './CompactScoreboard'
 import { useAuth } from './AuthContext'
 import CompetitionForm from './CompetitionForm'
 import HallOfChampions, {
@@ -57,6 +64,7 @@ import type { Bootstrap, League, Team } from './types'
 const navigation = [
   { id: 'dashboard', label: 'Visão geral', icon: LayoutDashboard },
   { id: 'teams', label: 'Times e elencos', icon: Shield },
+  { id: 'friendlies', label: 'Amistosos', icon: Gamepad2 },
   { id: 'manage', label: 'Campeonatos', icon: ListOrdered },
   { id: 'hall', label: 'Hall dos Campeões', icon: Trophy },
 ]
@@ -75,6 +83,7 @@ export default function App() {
         .toUpperCase()
     : null
   const [scoreOffscreen, setScoreOffscreen] = useState(false)
+  const [broadcastScore, setBroadcastScore] = useState<LiveGame | null>(null)
   const [path, setPath] = useState(window.location.hash.slice(1) || 'dashboard')
   const [data, setData] = useState<Bootstrap | null>(null)
   const [leagueId, setLeagueId] = useState<number | null>(
@@ -138,7 +147,13 @@ export default function App() {
   }, [toast])
 
   async function saved(team: Team) {
-    await load()
+    setData((bootstrap) => {
+      if (!bootstrap) return bootstrap
+      const teams = bootstrap.teams.some((t) => t.id === team.id)
+        ? bootstrap.teams.map((t) => (t.id === team.id ? { ...t, ...team } : t))
+        : [...bootstrap.teams, team]
+      return { ...bootstrap, teams }
+    })
     if (window.location.hash === '#teams/new') {
       setCreatingTeamId(team.id)
       go(`teams/${team.id}`)
@@ -296,9 +311,15 @@ export default function App() {
             </button>
             {user ? (
               <>
-                <span className="user-avatar small" title={user.name}>
+                <button
+                  type="button"
+                  className="user-avatar small user-avatar-button"
+                  title={`${user.name} — conta e exportação`}
+                  aria-label="Abrir conta e exportação de dados"
+                  onClick={() => go('login')}
+                >
                   {initials}
-                </span>
+                </button>
                 <button
                   className="icon-button"
                   aria-label="Sair da conta"
@@ -343,7 +364,7 @@ export default function App() {
             </div>
           ) : (
             <>
-              {!path.includes('/') && page !== 'login' && (
+              {!path.includes('/') && !['login', 'friendlies'].includes(page) && (
                 <div className="page-heading">
                   <div>
                     <div className="eyebrow">O JOGO É SEU.</div>
@@ -389,7 +410,7 @@ export default function App() {
                   </button>
                 </div>
               )}
-              {!['teams', 'match', 'hall', 'manage', 'login'].includes(page) && (
+              {!['teams', 'match', 'hall', 'manage', 'login', 'friendlies'].includes(page) && (
                 <div className="league-toolbar">
                   <div className="league-selector">
                     {league?.logo ? (
@@ -458,9 +479,7 @@ export default function App() {
                     <div className="edition-actions">
                       <button
                         className="button button-secondary button-small"
-                        onClick={() =>
-                          requireLogin(() => go(`manage/${league.id}/edition`))
-                        }
+                        onClick={() => requireLogin(() => go(`manage/${league.id}/edition`))}
                       >
                         <Plus size={13} />
                         Nova edição
@@ -470,7 +489,9 @@ export default function App() {
                 </div>
               )}
               {page === 'login' ? (
-                <LoginPage />
+                <LoginPage leagues={data?.leagues ?? []} teams={data?.teams ?? []} />
+              ) : page === 'friendlies' ? (
+                <Friendlies data={data} onOpen={openMatch} />
               ) : page === 'manage' ? (
                 creatingLeague || creatingEdition ? (
                   !user ? (
@@ -645,11 +666,12 @@ export default function App() {
                   id={+selectedTeam}
                   data={data}
                   league={league}
-                  onBack={() => go('dashboard')}
+                  onBack={(friendly) => go(friendly ? 'friendlies' : 'dashboard')}
                   onOpen={openMatch}
                   onFinished={() => reloadLeague().catch((e) => notify(e.message, true))}
                   notify={notify}
                   onScoreVisibility={setScoreOffscreen}
+                  onBroadcastScore={setBroadcastScore}
                 />
               ) : page === 'hall' ? (
                 <HallOfChampions
@@ -711,6 +733,7 @@ export default function App() {
         path={path}
         leagueId={leagueId}
         scoreOffscreen={scoreOffscreen}
+        broadcastScore={broadcastScore}
         onOpen={openMatch}
       />
       {help && (
@@ -1122,6 +1145,9 @@ function Teams({
   const [country, setCountry] = useState('')
   const [kind, setKind] = useState('')
   const [removing, setRemoving] = useState<Team | null>(null)
+  const [teamView, setTeamView] = useState<'cards' | 'table'>(() =>
+    localStorage.getItem('soccerls-team-view') === 'table' ? 'table' : 'cards',
+  )
   const filtered = teams.filter(
     (t) =>
       normalize(`${t.name} ${t.city}`).includes(normalize(query)) &&
@@ -1166,114 +1192,146 @@ function Teams({
           />
         </div>
       </div>
-      <div className="teams-grid">
-        {filtered.map((t) => {
-          const sectors = sectorRatings(t)
-          return (
-            <article
-              key={t.id}
-              className="panel team-card"
-              style={{ '--team-color': t.color } as React.CSSProperties}
+      <div className="teams-view-toolbar">
+        <span>
+          {filtered.length} {filtered.length === 1 ? 'equipe encontrada' : 'equipes encontradas'}
+        </span>
+        <div className="pitch-view-switch" role="group" aria-label="Visualização dos times">
+          {(['cards', 'table'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={teamView === mode}
+              onClick={() => {
+                setTeamView(mode)
+                localStorage.setItem('soccerls-team-view', mode)
+              }}
             >
-              <div className="team-card-top">
-                <span className="tag">
-                  {t.kind === 'national' ? 'SELEÇÃO' : 'CLUBE'} · {t.country}
-                </span>
-                <span className="team-rating" style={{ color: ratingColor(t.rating) }}>
-                  {t.rating || '—'}
-                  <small>GER</small>
-                </span>
-              </div>
-              <div className="team-card-identity">
-                <Crest team={t} size={85} />
-                <h2>{t.name}</h2>
-                <StarRating rating={t.rating} />
-                <span>
-                  {t.short_name} <span className="dot-sep">·</span>{' '}
-                  {t.stadium || 'Estádio não informado'}
-                </span>
-              </div>
-              <div className="team-card-sectors" aria-label="Geral por setor">
-                <div>
-                  <b style={{ color: ratingColor(sectors.def) }}>{sectors.def || '—'}</b>
-                  <span>DEF</span>
-                </div>
-                <div>
-                  <b style={{ color: ratingColor(sectors.mid) }}>{sectors.mid || '—'}</b>
-                  <span>MEI</span>
-                </div>
-                <div>
-                  <b style={{ color: ratingColor(sectors.att) }}>{sectors.att || '—'}</b>
-                  <span>ATA</span>
-                </div>
-              </div>
-              <div className="team-card-numbers">
-                <div>
-                  <Users size={16} />
-                  <b>{t.players.length}</b>
-                  <span>atletas</span>
-                </div>
-                <div>
-                  <Settings2 size={16} />
-                  <b>{t.formation}</b>
-                  <span>formação</span>
-                </div>
-                <div>
-                  <Shield size={16} />
-                  <b>{t.lineup.filter(Boolean).length}/11</b>
-                  <span>titulares</span>
-                </div>
-              </div>
-              <div className="team-card-bottom">
-                <span className={t.ready_error ? 'draft-label' : 'ready-label'}>
-                  {t.ready_error ? (
-                    <>
-                      <i />
-                      Em preparação
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 size={13} />
-                      Pronto para jogar
-                    </>
-                  )}
-                </span>
-                <div className="team-card-actions">
-                  <button
-                    type="button"
-                    className="icon-button danger"
-                    aria-label={`Excluir ${t.name}`}
-                    title={t.kind === 'national' ? 'Excluir seleção' : 'Excluir time'}
-                    onClick={() => requireLogin(() => setRemoving(t))}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                  <button
-                    className="button button-small button-secondary"
-                    onClick={() => onEdit(t.id)}
-                  >
-                    Gerenciar
-                    <ArrowUpRight size={14} />
-                  </button>
-                </div>
-              </div>
-            </article>
-          )
-        })}
-        <button className="new-team-card" onClick={onNew}>
-          <span>
-            <Plus size={25} />
-          </span>
-          <h3>
-            Mais um escudo.
-            <br />
-            Uma nova história.
-          </h3>
-          <p>Crie seu próximo time</p>
-        </button>
+              {mode === 'cards' ? <LayoutGrid size={15} /> : <List size={15} />}
+              {mode === 'cards' ? 'Cards' : 'Lista / tabela'}
+            </button>
+          ))}
+        </div>
       </div>
-      {!filtered.length && query && (
-        <Empty title="Nenhum time por aqui" text="Tente buscar outro nome ou cidade." />
+      {teamView === 'table' ? (
+        <TeamList
+          teams={filtered}
+          onEdit={onEdit}
+          onRemove={(team) => requireLogin(() => setRemoving(team))}
+        />
+      ) : (
+        <div className="teams-grid">
+          {filtered.map((t) => {
+            const sectors = sectorRatings(t)
+            return (
+              <article
+                key={t.id}
+                className="panel team-card"
+                style={{ '--team-color': t.color } as React.CSSProperties}
+              >
+                <div className="team-card-top">
+                  <span className="tag">
+                    {t.kind === 'national' ? 'SELEÇÃO' : 'CLUBE'} · {t.country}
+                  </span>
+                  <span className="team-rating" style={{ color: ratingColor(t.rating) }}>
+                    {t.rating || '—'}
+                    <small>GER</small>
+                  </span>
+                </div>
+                <div className="team-card-identity">
+                  <Crest team={t} size={85} />
+                  <h2>{t.name}</h2>
+                  <StarRating rating={t.rating} />
+                  <span>
+                    {teamSigla(t)} <span className="dot-sep">·</span>{' '}
+                    {t.stadium || 'Estádio não informado'}
+                  </span>
+                </div>
+                <div className="team-card-sectors" aria-label="Geral por setor">
+                  <div>
+                    <b style={{ color: ratingColor(sectors.def) }}>{sectors.def || '—'}</b>
+                    <span>DEF</span>
+                  </div>
+                  <div>
+                    <b style={{ color: ratingColor(sectors.mid) }}>{sectors.mid || '—'}</b>
+                    <span>MEI</span>
+                  </div>
+                  <div>
+                    <b style={{ color: ratingColor(sectors.att) }}>{sectors.att || '—'}</b>
+                    <span>ATA</span>
+                  </div>
+                </div>
+                <div className="team-card-numbers">
+                  <div>
+                    <Users size={16} />
+                    <b>{t.players.length}</b>
+                    <span>atletas</span>
+                  </div>
+                  <div>
+                    <Settings2 size={16} />
+                    <b>{t.formation}</b>
+                    <span>formação</span>
+                  </div>
+                  <div>
+                    <Shield size={16} />
+                    <b>{t.lineup.filter(Boolean).length}/11</b>
+                    <span>titulares</span>
+                  </div>
+                </div>
+                <div className="team-card-bottom">
+                  <span className={t.ready_error ? 'draft-label' : 'ready-label'}>
+                    {t.ready_error ? (
+                      <>
+                        <i />
+                        Em preparação
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 size={13} />
+                        Pronto para jogar
+                      </>
+                    )}
+                  </span>
+                  <div className="team-card-actions">
+                    <button
+                      type="button"
+                      className="icon-button danger"
+                      aria-label={`Excluir ${t.name}`}
+                      title={t.kind === 'national' ? 'Excluir seleção' : 'Excluir time'}
+                      onClick={() => requireLogin(() => setRemoving(t))}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                    <button
+                      className="button button-small button-secondary"
+                      onClick={() => onEdit(t.id)}
+                    >
+                      Gerenciar
+                      <ArrowUpRight size={14} />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            )
+          })}
+          <button className="new-team-card" onClick={onNew}>
+            <span>
+              <Plus size={25} />
+            </span>
+            <h3>
+              Mais um escudo.
+              <br />
+              Uma nova história.
+            </h3>
+            <p>Crie seu próximo time</p>
+          </button>
+        </div>
+      )}
+      {!filtered.length && (
+        <Empty
+          title="Nenhum time por aqui"
+          text="Tente outro nome ou ajuste os filtros de país e tipo."
+        />
       )}
       {removing && (
         <DeleteTeamDialog

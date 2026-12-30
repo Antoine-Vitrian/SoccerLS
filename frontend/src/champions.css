@@ -1109,6 +1109,32 @@ label {
   flex-wrap: wrap;
   line-height: 1.4;
 }
+.team-scorers > div > span.team-scorer-line {
+  display: grid;
+  grid-template-columns: 14px 1.35rem minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  align-items: center;
+  width: 100%;
+  flex-wrap: nowrap;
+}
+.team-scorer-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  min-height: 14px;
+}
+.team-scorer-red strong {
+  color: #ffb8c4;
+}
+.team-scorer-red small {
+  color: #ff8da3;
+  white-space: nowrap;
+}
+.team-scorer-line strong,
+.team-scorer-line small {
+  min-width: 0;
+}
 .team-scorers b {
   font-size: 9px;
   font-weight: 500;

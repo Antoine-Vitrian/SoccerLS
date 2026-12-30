@@ -75,7 +75,7 @@ test('dashboard, full team editor, logo upload, league creation, live game and m
   await expect(page.getByRole('button', { name: 'Continuar', exact: true })).toBeVisible()
   await expect(page.locator('.match-clock')).toHaveText(clock)
   await page.getByRole('button', { name: 'Continuar', exact: true }).click()
-  await page.getByLabel('Velocidade da simulação').selectOption('10')
+  await expect(page.getByLabel('Velocidade da simulação')).toHaveCount(0)
   await page.getByRole('button', { name: 'Ir ao resultado' }).click()
   await expect(page.getByText('Resultado confirmado', { exact: true })).toBeVisible()
   await expect(page.locator('.event-fulltime')).toBeVisible()

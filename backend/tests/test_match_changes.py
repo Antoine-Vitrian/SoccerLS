@@ -97,8 +97,8 @@ def test_penalties_have_preparation_and_longer_persistent_clock(client, monkeypa
             assert detail['shot_lane'] == detail['keeper_lane']
         if detail['outcome'] == 'goal':
             assert detail['shot_lane'] != detail['keeper_lane']
-        assert frame['playback_seconds'] == 1
-        assert result['frames'][shot['minute']]['playback_seconds'] == 1
+        assert frame['playback_seconds'] >= 4.5
+        assert result['frames'][shot['minute']]['playback_seconds'] >= 3.5
     clock = [services.time.time()]
     monkeypatch.setattr(services.time, 'time', lambda: clock[0])
     client.post('/api/matches/1/start')
@@ -109,15 +109,16 @@ def test_penalties_have_preparation_and_longer_persistent_clock(client, monkeypa
     before = client.get('/api/matches/1').json()
     assert before['minute'] == minute
     assert not any('kick' in e for e in before['events'] if e['type'].startswith('shootout'))
-    clock[0] += 0.6
+    assert before['step_seconds'] >= 4.5
+    clock[0] += before['step_seconds'] - .4
     after = client.get('/api/matches/1').json()
     assert after['minute'] == minute + 1
     assert after['events'][-1]['kick'] == after['frame']['tracking']['penalty']
     with db.connection(write=True) as conn:
         conn.execute('UPDATE matches SET minute=?,elapsed=?,anchor=?,speed=10 WHERE id=1', (minute, minute, clock[0]))
-    clock[0] += 0.05
+    clock[0] += before['step_seconds'] - .1
     assert client.get('/api/matches/1').json()['minute'] == minute
-    clock[0] += 0.06
+    clock[0] += 0.2
     assert client.get('/api/matches/1').json()['minute'] == minute + 1
 
 

@@ -12,16 +12,48 @@ const direction = (n: number) => (n < 0 ? 'Esquerda' : n > 0 ? 'Direita' : 'Cent
 const timing = (runUp: boolean) =>
   runUp ? { contact: 0.42, impact: 0.65 } : { contact: 0.04, impact: 0.43 }
 
-// The server commits the result at the start of a kick. Display it at impact.
+// The field contact finishes before the dedicated penalty camera starts its clock.
+function penaltyOffset(game: Match | null) {
+  const tracking = game?.frame?.tracking
+  if (!tracking?.penalty || tracking.penalty.shootout) return 0
+  const actions = tracking.actions ?? []
+  const contact = actions.findIndex((action) => action.kind === 'foul')
+  if (contact < 0) return 0
+  const weights = actions.map((action) => action.duration || 1)
+  return (
+    weights.slice(0, contact + 1).reduce((sum, weight) => sum + weight, 0) /
+    Math.max(
+      0.01,
+      weights.reduce((sum, weight) => sum + weight, 0),
+    )
+  )
+}
+
+// The server commits events at the start of the frame. Reveal goals at impact.
 export function useBroadcastMatch(game: Match | null, motion: boolean) {
   const [revealed, setRevealed] = useState('')
   const kick = game?.frame?.tracking?.penalty
   const minute = game?.minute ?? -1
   const revealKey = `${game?.id}:${minute}`
   const paused = game?.paused
+  const actions = game?.frame?.tracking?.actions ?? []
+  const goalIndex = actions.findIndex((action) => action.kind === 'goal')
+  const openGoal =
+    !kick && goalIndex >= 0
+      ? game?.events.find((event) => event.minute === minute && event.type === 'goal')
+      : undefined
+  const weights = actions.map((action) => action.duration || 1)
+  const goalImpact =
+    goalIndex >= 0
+      ? (weights.slice(0, goalIndex).reduce((sum, value) => sum + value, 0) +
+          weights[goalIndex] * 0.97) /
+        weights.reduce((sum, value) => sum + value, 0)
+      : 0
+  const offset = penaltyOffset(game)
+  const penaltyImpact = offset + (1 - offset) * timing(!kick?.shootout).impact
   const remaining =
-    kick?.stage === 'result'
-      ? (timing(!kick.shootout).impact - (game?.frame_progress ?? 0)) *
+    kick?.stage === 'result' || openGoal
+      ? ((openGoal ? goalImpact : penaltyImpact) - (game?.frame_progress ?? 0)) *
         (game?.step_seconds ?? 3) *
         1000
       : 0
@@ -31,7 +63,22 @@ export function useBroadcastMatch(game: Match | null, motion: boolean) {
     const timer = window.setTimeout(() => setRevealed(revealKey), remaining)
     return () => window.clearTimeout(timer)
   }, [revealKey, remaining, paused, pending])
-  if (!game?.frame || !kick || !pending) return game
+  if (!game?.frame || !pending) return game
+  if (openGoal) {
+    const side = Number(openGoal.team_id === game.away.id)
+    const score = game.frame.score.map((goals, index) =>
+      Math.max(0, goals - Number(index === side)),
+    )
+    return {
+      ...game,
+      home_score: score[0],
+      away_score: score[1],
+      aggregate: game.aggregate?.map((goals, index) => Math.max(0, goals - Number(index === side))),
+      events: game.events.filter((event) => event !== openGoal),
+      frame: { ...game.frame, score },
+    }
+  }
+  if (!kick) return game
   const side = Number(kick.team_id === game.away.id)
   const before = (score: number[], shootout: boolean) =>
     score.map((goals, i) =>
@@ -271,9 +318,10 @@ function Kick({
   const taker = team.players.find((p) => p.id === penalty.taker_id)
   const intro = penalty.stage === 'intro'
   const result = penalty.stage === 'result'
+  const offset = penaltyOffset(match)
   const time = useKickClock(
-    replay ? 0 : (match.frame_progress ?? 0),
-    replay ? 4.8 : (match.step_seconds ?? 3),
+    replay ? 0 : clamp(((match.frame_progress ?? 0) - offset) / Math.max(0.01, 1 - offset)),
+    replay ? 4.8 : (match.step_seconds ?? 3) * (1 - offset),
     replay || (match.status === 'live' && !match.paused),
     motion && (replay || match.status === 'live'),
   )

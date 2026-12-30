@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import db, services
+from backend.app.broadcast import MIN_SCENE_SECONDS
 from backend.app.constants import FORMATIONS
 from backend.app.main import app
 from backend.app.schemas import Team
@@ -270,7 +271,7 @@ def test_clock_pause_resume_reload_speed_and_hidden_future(client, monkeypatch):
     assert started["minute"] == 0 and started["status"] == "live"
     assert all(e["minute"] == 0 for e in started["events"])
     assert "simulation" not in started and "snapshot" not in started
-    assert started['step_seconds'] == 1
+    assert started['step_seconds'] >= MIN_SCENE_SECONDS
     clock[0] += started['step_seconds'] + 0.05
     reloaded = client.get(f"/api/matches/{mid}").json()
     assert reloaded["minute"] == 1
@@ -278,7 +279,7 @@ def test_clock_pause_resume_reload_speed_and_hidden_future(client, monkeypatch):
     assert paused["paused"]
     clock[0] += 30
     assert client.get(f"/api/matches/{mid}").json()["minute"] == 1
-    client.post(f"/api/matches/{mid}/control", json={"action": "speed", "speed": 5})
+    assert client.post(f"/api/matches/{mid}/control", json={"action": "speed", "speed": 5}).status_code == 422
     resumed = client.post(f"/api/matches/{mid}/control", json={"action": "resume"}).json()
     clock[0] += resumed['step_seconds'] + 0.05
     advanced = client.get(f"/api/matches/{mid}").json()

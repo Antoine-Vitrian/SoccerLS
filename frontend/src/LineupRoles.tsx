@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Sparkles, X } from 'lucide-react'
-import { Shirt, teamKit } from './TeamKits'
+import { PlayerNumberKit } from './PlayerNumberKit'
 import { positionRating } from './positionFit'
 import type { Player, Team } from './types'
 import './roles.css'
@@ -21,18 +21,7 @@ function surname(name: string) {
 }
 
 function RoleKit({ team, player }: { team: Team; player: Player }) {
-  const goalkeeper = player.position === 'GOL'
-  return (
-    <span
-      className={`role-kit ${goalkeeper ? 'is-gk' : ''}`}
-      style={{ ['--team-color' as string]: team.color }}
-      aria-hidden="true"
-    >
-      {goalkeeper ? null : <Shirt kit={teamKit(team)} />}
-      <b>{player.number}</b>
-      {player.captain && <i className="role-armband">C</i>}
-    </span>
-  )
+  return <PlayerNumberKit team={team} player={player} compact />
 }
 
 export default function LineupRoles({

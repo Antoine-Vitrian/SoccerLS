@@ -69,3 +69,16 @@ export async function readLogo(file?: File): Promise<string | null> {
   bitmap.close()
   return canvas.toDataURL('image/png')
 }
+
+export const positionLabel: Record<string, string> = {
+  GOL: 'Goleiro',
+  ZAG: 'Zagueiro',
+  LE: 'Lateral esq.',
+  LD: 'Lateral dir.',
+  VOL: 'Volante',
+  MC: 'Meia central',
+  MEI: 'Meia',
+  PE: 'Ponta esq.',
+  PD: 'Ponta dir.',
+  ATA: 'Atacante',
+}

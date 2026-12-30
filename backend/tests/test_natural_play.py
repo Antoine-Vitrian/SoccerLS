@@ -3,6 +3,7 @@ import copy
 import pytest
 
 from backend.app.simulator import simulate
+from backend.app.broadcast import GOAL_SCENE_SECONDS, MIN_SCENE_SECONDS
 from backend.app.tracking import add_tracking
 from backend.app.tracking import distance
 from backend.tests.test_soccerls import client
@@ -186,10 +187,10 @@ def test_attack_builds_over_time_and_conceding_team_restarts_at_center(client, m
     assert tracking['actions'][0]['kind'] == 'kickoff'
     assert 0 < tracking['actions'][0]['distance'] <= 9
     assert all(
-        f['playback_seconds'] == 1 or f['tracking'].get('event_type') == 'goal' for f in frames
+        f['playback_seconds'] >= MIN_SCENE_SECONDS for f in frames
     )
-    assert frames[minute]['playback_seconds'] == 5.5
-    assert walk['playback_seconds'] == 1
+    assert frames[minute]['playback_seconds'] >= GOAL_SCENE_SECONDS
+    assert walk['playback_seconds'] >= MIN_SCENE_SECONDS
 
 
 def test_foul_right_after_a_goal_does_not_skip_the_walk_back(client):

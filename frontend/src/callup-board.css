@@ -1,0 +1,198 @@
+.callup-board {
+  display: grid;
+  gap: 18px;
+}
+.callup-board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 2px 0;
+}
+.callup-board-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 750;
+  color: #8eb4ff;
+}
+.callup-board-head p {
+  margin: 6px 0 0;
+  color: #9cb3d4;
+  font-size: 13px;
+}
+.callup-slots {
+  min-width: 148px;
+  display: grid;
+  gap: 4px;
+  text-align: right;
+  position: relative;
+  padding-bottom: 8px;
+}
+.callup-slots strong {
+  font-size: 28px;
+  line-height: 1;
+  color: #f4f7ff;
+}
+.callup-slots span {
+  font-size: 11px;
+  color: #8ea5c9;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.callup-slots > i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  border-radius: 999px;
+  display: block;
+  background: linear-gradient(90deg, #5eead4, #638cff);
+  max-width: 100%;
+}
+.callup-board-toolbar {
+  display: grid;
+  gap: 12px;
+}
+.callup-search input {
+  font-size: 14px;
+}
+.callup-position-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.callup-position-chips button {
+  border: 1px solid #3d5480;
+  background: #131f38;
+  color: #b8cbeb;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.callup-position-chips button.active {
+  background: linear-gradient(140deg, #3662d8, #2449b8);
+  border-color: #7ba2ff;
+  color: #fff;
+}
+.callup-board-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #1a2d4f66;
+  border: 1px solid #4066a433;
+  color: #a9c0e6;
+  font-size: 12px;
+}
+.callup-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  max-height: min(52vh, 520px);
+  overflow: auto;
+  padding: 2px;
+}
+.callup-card {
+  position: relative;
+  text-align: left;
+  border: 1px solid #32466f;
+  background: linear-gradient(165deg, #15233d 0%, #101a2e 100%);
+  border-radius: 14px;
+  padding: 14px 14px 16px;
+  color: #e8f0ff;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.callup-card:hover:not(:disabled) {
+  border-color: #6e92d8;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px #00000040;
+}
+.callup-card.is-picked {
+  border-color: #6ee7b7;
+  box-shadow: 0 0 0 1px #6ee7b755;
+}
+.callup-card.is-disabled:not(.is-picked) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.callup-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.callup-card-value {
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffd98a;
+  white-space: nowrap;
+}
+.callup-card-name {
+  display: block;
+  font-size: 15px;
+  line-height: 1.25;
+  margin-bottom: 4px;
+}
+.callup-card-club {
+  display: block;
+  font-size: 12px;
+  color: #8eb0dc;
+  margin-bottom: 8px;
+}
+.callup-card-meta {
+  font-size: 11px;
+  color: #7f97bc;
+}
+.callup-card-check {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  color: #5eead4;
+  display: flex;
+  align-items: center;
+}
+.callup-card-check small {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #8ea5c9;
+}
+.callup-board-empty {
+  text-align: center;
+  padding: 36px 16px;
+  color: #9cb3d4;
+}
+.callup-board-empty h3 {
+  margin: 12px 0 6px;
+  color: #e2ebff;
+}
+.callup-board-foot {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid #2e4166;
+}
+
+@media (max-width: 640px) {
+  .callup-grid {
+    grid-template-columns: 1fr;
+    max-height: 58vh;
+  }
+  .callup-slots {
+    text-align: left;
+  }
+}

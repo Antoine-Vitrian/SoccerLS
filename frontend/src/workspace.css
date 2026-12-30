@@ -747,6 +747,58 @@ main {
 .login-connected > .button {
   margin-top: 10px;
 }
+.login-connected-wide {
+  max-width: 520px;
+}
+.login-account-tabs {
+  width: 100%;
+  max-width: 360px;
+}
+.login-account-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.login-export-form {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+}
+.login-export-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 11px;
+  color: #9eb4d8;
+}
+.login-export-form select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #2d3f62;
+  background: #121c30;
+  color: #e8f0ff;
+  font-size: 13px;
+}
+.login-export-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #8fb0e8;
+  margin: 0;
+}
+.login-export-hint {
+  font-size: 10px;
+  line-height: 1.7;
+  color: #7089b0;
+  margin: 0;
+  text-align: center;
+}
 
 /* Competition management and explicit confirmations. */
 .management-toolbar {

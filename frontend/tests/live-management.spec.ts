@@ -79,6 +79,7 @@ test('pausa, substitui manualmente, muda formação e preserva tudo ao recarrega
 test('pênaltis têm câmera própria, preparação sem revelar resultado e placar de cobranças', async ({
   page,
 }) => {
+  test.setTimeout(60000)
   const base: Match = await (await page.request.get('/api/matches/1')).json()
   const { home, away } = base
   const fields = [home, away].map((team) =>
@@ -140,6 +141,7 @@ test('pênaltis têm câmera própria, preparação sem revelar resultado e plac
   }
   await page.route('**/api/matches/77777', (route) => route.fulfill({ json: fixture }))
   await page.goto('/#match/77777')
+  await page.getByRole('tab', { name: 'Simulação', exact: true }).click()
   const scene = page.locator('.penalty-broadcast')
   await expect(scene).toHaveAttribute('data-stage', 'setup')
   await expect(scene.locator('.penalty-stadium')).toBeVisible()
@@ -148,6 +150,8 @@ test('pênaltis têm câmera própria, preparação sem revelar resultado e plac
   await expect(scene.locator('.penalty-result')).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('penalty-desktop.png'), fullPage: true })
   fixture.minute = 97
+  fixture.frame!.minute = 97
+  fixture.paused = 0
   fixture.frame!.tracking!.penalty!.stage = 'result'
   fixture.frame!.tracking!.penalty!.converted = true
   fixture.frame!.tracking!.penalty!.shot_lane = -1
@@ -164,7 +168,7 @@ test('pênaltis têm câmera própria, preparação sem revelar resultado e plac
     text: 'Gol de pênalti!',
     kick: fixture.frame!.tracking!.penalty!,
   })
-  await expect(scene).toHaveAttribute('data-stage', 'result')
+  await expect(scene).toHaveAttribute('data-stage', 'result', { timeout: 10000 })
   await expect(scene.locator('.shootout-mark.scored')).toHaveCount(1)
   await expect(scene.locator('.shootout-kick-home')).toContainText(home.players[9].name)
   await expect(scene.locator('.penalty-impact')).toHaveAttribute('data-outcome', 'goal')
@@ -176,6 +180,7 @@ test('pênaltis têm câmera própria, preparação sem revelar resultado e plac
     true,
   )
   await page.screenshot({ path: test.info().outputPath('penalty-mobile.png'), fullPage: true })
+  await page.getByRole('tab', { name: 'Visão geral', exact: true }).click()
   await page.getByRole('button', { name: 'Rever cobrança' }).click()
   const replay = page.getByRole('dialog')
   await expect(replay.locator('.penalty-impact')).toHaveAttribute('transform', 'translate(193 106)')
@@ -183,7 +188,9 @@ test('pênaltis têm câmera própria, preparação sem revelar resultado e plac
   await expect(replay).toHaveCount(0)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   fixture.frame_progress = 0.12
+  fixture.paused = 1
   await page.reload()
+  await page.getByRole('tab', { name: 'Simulação', exact: true }).click()
   await expect(scene.locator('.penalty-ball')).toBeVisible()
   await expect(page.locator('.shootout-score')).toContainText('0 × 0')
   await expect(page.locator('.kick-replay')).toHaveCount(0)

@@ -8,7 +8,7 @@ import './match-atmosphere.css'
 
 const outcomes = new Set(['goal', 'penalty_miss', 'shootout_goal', 'shootout_miss'])
 const moments = new Set([...outcomes, 'penalty', 'shootout_start'])
-/** A simulação 2D / câmera do pênalti já anunciam estes lances. */
+/** Goals also receive a three-second broadcast announcement. */
 const simulationOnly = new Set([...outcomes, 'penalty'])
 const scored = (event: MatchEvent) => ['goal', 'shootout_goal'].includes(event.type)
 const eventKey = (event: MatchEvent, index: number) =>
@@ -23,6 +23,10 @@ export function useMatchAtmosphere(match: Match | null, motion = true) {
     null,
   )
   const audio = useRef<HTMLAudioElement[]>([])
+  const ambience = useRef<HTMLAudioElement | null>(null)
+  const running = match?.status === 'live' && !match.paused
+  const runningRef = useRef(running)
+  runningRef.current = running
   const history = useRef<{ id: number; keys: Set<string> } | null>(null)
   const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const impact = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -34,6 +38,24 @@ export function useMatchAtmosphere(match: Match | null, motion = true) {
     }
   }, [])
 
+  const syncAmbience = useCallback(() => {
+    const clip = ambience.current
+    if (!clip) return
+    if (!enabledRef.current || !runningRef.current || document.hidden) {
+      clip.pause()
+      return
+    }
+    void clip
+      .play()
+      .then(() => {
+        if (!enabledRef.current || !runningRef.current || document.hidden) clip.pause()
+        else setBlocked(false)
+      })
+      .catch(() => {
+        if (enabledRef.current && runningRef.current && !document.hidden) setBlocked(true)
+      })
+  }, [])
+
   useEffect(() => {
     audio.current = ['/audio/crowd-goal.wav', '/audio/crowd-miss.wav'].map((url) => {
       const clip = new Audio(url)
@@ -41,21 +63,34 @@ export function useMatchAtmosphere(match: Match | null, motion = true) {
       clip.volume = 0.65
       return clip
     })
+    const crowd = new Audio('/audio/crowd-ambience.wav')
+    crowd.loop = true
+    crowd.preload = 'auto'
+    crowd.volume = 0.28
+    ambience.current = crowd
     const onVisibility = () => {
       if (document.hidden) stop()
+      syncAmbience()
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       stop()
+      crowd.pause()
+      ambience.current = null
       clearTimeout(expiry.current)
       clearTimeout(impact.current)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [stop])
+  }, [stop, syncAmbience])
+
+  useEffect(() => {
+    syncAmbience()
+  }, [match?.id, running, enabled, syncAmbience])
 
   // Called directly from a user gesture, before an asynchronous match command.
   const unlock = useCallback(() => {
-    if (!enabled) return
+    if (!enabledRef.current) return
+    syncAmbience()
     for (const clip of audio.current) {
       clip.volume = 0
       void clip
@@ -71,7 +106,7 @@ export function useMatchAtmosphere(match: Match | null, motion = true) {
           setBlocked(true)
         })
     }
-  }, [enabled])
+  }, [syncAmbience])
 
   const toggle = () => {
     if (blocked && enabled) {
@@ -79,27 +114,13 @@ export function useMatchAtmosphere(match: Match | null, motion = true) {
       return
     }
     const next = !enabled
+    enabledRef.current = next
     setEnabled(next)
     localStorage.setItem('soccerls-crowd', next ? 'on' : 'off')
-    if (!next) stop()
-    else {
-      // Unlock both clips inside this click, including when enabling from mute.
-      for (const clip of audio.current) {
-        clip.volume = 0
-        void clip
-          .play()
-          .then(() => {
-            clip.pause()
-            clip.currentTime = 0
-            clip.volume = 0.65
-            setBlocked(false)
-          })
-          .catch(() => {
-            clip.volume = 0.65
-            setBlocked(true)
-          })
-      }
-    }
+    if (!next) {
+      stop()
+      ambience.current?.pause()
+    } else unlock()
   }
 
   useEffect(() => {
@@ -133,10 +154,10 @@ export function useMatchAtmosphere(match: Match | null, motion = true) {
       : `${match.home_score} – ${match.away_score}`
     const present = () => {
       if (document.hidden) return
-      if (!simulationOnly.has(event.type)) {
+      if (scored(event) || !simulationOnly.has(event.type)) {
         setMoment({ event, score, key: latest.key })
         clearTimeout(expiry.current)
-        expiry.current = setTimeout(() => setMoment(null), outcomes.has(event.type) ? 3200 : 2000)
+        expiry.current = setTimeout(() => setMoment(null), scored(event) ? 3000 : 2000)
       }
       if (enabledRef.current && outcomes.has(event.type)) {
         stop()

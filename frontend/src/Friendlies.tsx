@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -10,6 +10,7 @@ import {
   MapPin,
   Play,
   Shuffle,
+  Shirt as ShirtIcon,
   Users,
 } from 'lucide-react'
 import { api, post } from './api'
@@ -18,8 +19,8 @@ import { Crest, Empty, Fixture, Pitch } from './components'
 import { attackStrategies, defenseStrategies } from './competitionUtils'
 import { StarRating, sectorRatings } from './TeamRatings'
 import { Shirt, kitForVariant, type KitVariant } from './TeamKits'
-import PositionRating from './PositionRating'
-import { positionRating } from './positionFit'
+import PlayerTable from './PlayerTable'
+import useLineupDrag from './useLineupDrag'
 import type { Bootstrap, Match, MatchSummary, Team } from './types'
 import './friendlies.css'
 
@@ -166,7 +167,7 @@ function TeamSelector({
         }}
       />
       <div className="friendly-team-preview" aria-live="polite">
-        <Crest team={team} size={132} />
+        <Crest team={team} size={108} />
         <div className="friendly-identity-text">
           <small>
             {team.kind === 'national' ? 'SELEÇÃO NACIONAL' : team.country.toLocaleUpperCase('pt-BR')}
@@ -265,23 +266,45 @@ function LineupEditor({
   disabled: boolean
   awayKit: boolean
 }) {
-  const [slot, setSlot] = useState(0)
   const slots = data.formations[team.formation]
-  const selectedId = team.lineup[slot]
-  const candidates = [...team.players]
-    .filter((p) => (slot === 0) === (p.position === 'GOL'))
-    .sort(
-      (a, b) =>
-        positionRating(b, slots[slot].position).overall -
-        positionRating(a, slots[slot].position).overall,
-    )
-  function pick(id: string) {
+  const [selected, setSelected] = useState<number | null>(null)
+  const [pickedPlayer, setPickedPlayer] = useState<string | null>(null)
+  const starters = team.lineup.filter(Boolean).length
+  const reserves = team.players.filter((p) => !team.lineup.includes(p.id))
+
+  function assignAt(id: string | null, slot: number) {
+    const player = id ? team.players.find((p) => p.id === id) : null
+    if (id && player && (slot === 0) !== (player.position === 'GOL')) return
     const lineup = [...team.lineup]
-    const previousSlot = lineup.indexOf(id)
-    if (previousSlot >= 0) lineup[previousSlot] = lineup[slot]
+    const previous = lineup[slot]
+    const otherSlot = id ? lineup.indexOf(id) : -1
+    if (otherSlot >= 0) lineup[otherSlot] = previous
     lineup[slot] = id
     onChange({ ...team, lineup })
+    setSelected(null)
+    setPickedPlayer(null)
   }
+
+  const drag = useLineupDrag(team.players, (id, target) => {
+    if (target === 'bench') {
+      const slot = team.lineup.indexOf(id)
+      if (slot >= 0) assignAt(null, slot)
+    } else assignAt(id, target)
+  })
+
+  const pitchPanelRef = useRef<HTMLElement>(null)
+  const [benchPanelHeight, setBenchPanelHeight] = useState<number | undefined>()
+
+  useEffect(() => {
+    const node = pitchPanelRef.current
+    if (!node) return
+    const sync = () => setBenchPanelHeight(node.getBoundingClientRect().height)
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [team.formation])
+
   return (
     <fieldset className="friendly-lineup-editor" disabled={disabled}>
       <div className="friendly-tactics">
@@ -305,47 +328,81 @@ function LineupEditor({
           </label>
         ))}
       </div>
-      <div className="friendly-lineup-grid">
-        <Pitch
-          team={team}
-          slots={slots}
-          interactive={!disabled}
-          selected={slot}
-          onSlot={setSlot}
-          awayKit={awayKit}
-        />
-        <section className="friendly-squad" aria-label="Jogadores disponíveis">
-          <header>
-            <span className="eyebrow">ESCOLHA QUEM JOGA</span>
-            <h3>
-              {slots[slot].position} ·{' '}
-              {team.players.find((p) => p.id === selectedId)?.name || 'Posição vazia'}
-            </h3>
-            <p>Clique no campo para escolher uma posição. Selecione um atleta para trocar.</p>
-          </header>
-          <div className="friendly-squad-list">
-            {candidates.map((player) => (
-              <button
-                type="button"
-                key={player.id}
-                aria-pressed={selectedId === player.id}
-                onClick={() => pick(player.id)}
-              >
-                <b>{player.number}</b>
-                <span>
-                  <strong>{player.name}</strong>
-                  <small>
-                    {player.position} · {team.lineup.includes(player.id) ? 'Titular' : 'Reserva'}
-                    {player.captain ? ' · Capitão' : ''}
-                  </small>
-                </span>
-                <PositionRating player={player} assigned={slots[slot].position} tone="team" />
-                {selectedId === player.id && <Check size={16} />}
-              </button>
-            ))}
+      <div className="lineup-layout friendly-lineup-layout">
+        <section className="panel pitch-panel" ref={pitchPanelRef}>
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">ESCALAÇÃO DO AMISTOSO</span>
+              <h2>Arraste ou clique no campo</h2>
+              <p>
+                Igual ao gerenciamento do time: arraste reservas para o campo ou troque titulares
+                entre posições.
+              </p>
+            </div>
+            <span className="tag">{starters}/11 escalados</span>
           </div>
+          <Pitch
+            team={team}
+            slots={slots}
+            interactive={!disabled}
+            selected={selected}
+            awayKit={awayKit}
+            onSlot={(slot) => {
+              if (pickedPlayer) assignAt(pickedPlayer, slot)
+              else setSelected(slot)
+            }}
+            onPlayerPointerDown={disabled ? undefined : drag.start}
+            draggedId={drag.draggedId}
+            dropSlot={drag.dropSlot}
+          />
+        </section>
+        <section
+          className={`panel lineup-player-list friendly-bench-panel ${drag.overBench ? 'lineup-drop-target' : ''}`}
+          data-lineup-bench
+          aria-label="Reservas"
+          style={benchPanelHeight ? { minHeight: benchPanelHeight } : undefined}
+        >
+          <div className="section-heading">
+            <div>
+              <h2>
+                {selected === null
+                  ? 'Reservas'
+                  : `Escolher ${slots[selected].position} no banco`}
+              </h2>
+              <p>
+                {selected === null
+                  ? 'Só aparecem jogadores fora do campo. Arraste para escalar ou clique na posição e depois no atleta.'
+                  : 'Clique em um reserva ou arraste-o até a posição destacada no campo.'}
+              </p>
+            </div>
+            <span className="tag">{reserves.length} no banco</span>
+          </div>
+          <PlayerTable
+            team={team}
+            label="Reservas do amistoso"
+            visibleColumns={['number', 'name', 'position', 'ability']}
+            targetPosition={selected === null ? undefined : slots[selected].position}
+            onPlayerPointerDown={disabled ? undefined : drag.start}
+            draggedId={drag.draggedId}
+            selectedPlayerId={pickedPlayer}
+            onPlayerSelect={(id) => {
+              if (selected !== null) assignAt(id, selected)
+              else setPickedPlayer(id)
+            }}
+            initialSort="ability"
+            players={reserves.filter(
+              (p) => selected === null || (selected === 0) === (p.position === 'GOL'),
+            )}
+            lineup={team.lineup}
+          />
+          {selected !== null && (
+            <button type="button" className="text-button picker-clear" onClick={() => assignAt(null, selected)}>
+              Deixar posição vazia
+            </button>
+          )}
         </section>
       </div>
+      {drag.overlay}
     </fieldset>
   )
 }
@@ -438,6 +495,33 @@ export default function Friendlies({
     return kitVariants[side] === 'away'
   }
 
+  const recentFive = useMemo(() => recent.slice(0, 5), [recent])
+
+  function goToTeams() {
+    if (busy) return
+    setDrafts(null)
+    setPhase('teams')
+    setError('')
+  }
+
+  function goToKits() {
+    if (busy || selectionError) return
+    updateSelections(selections)
+    setDrafts(null)
+    setPhase('kits')
+    setError('')
+  }
+
+  function goToLineups() {
+    if (busy || selectionError) return
+    requireLogin(() => {
+      setDrafts(structuredClone(teams))
+      setConfirmed([false, false])
+      setActiveSide(0)
+      setError('')
+    })
+  }
+
   async function start() {
     if (!drafts || busy || !confirmed.every(Boolean) || drafts.some(lineupError)) return
     setBusy(true)
@@ -486,33 +570,125 @@ export default function Friendlies({
       ? 'Defina a camisa de cada lado antes de ajustar as escalações.'
       : 'Escolha os dois lados do confronto e leve a rivalidade para o campo.'
 
+  const stepItems = [
+    {
+      id: 1,
+      label: 'Escolher times',
+      done: stepTeamsDone,
+      active: !drafts && phase === 'teams',
+      disabled: busy,
+      onClick: goToTeams,
+    },
+    {
+      id: 2,
+      label: 'Uniformes',
+      done: Boolean(drafts),
+      active: !drafts && phase === 'kits',
+      disabled: busy || Boolean(selectionError),
+      onClick: goToKits,
+    },
+    {
+      id: 3,
+      label: 'Ajustar escalações',
+      done: false,
+      active: Boolean(drafts),
+      disabled: busy || Boolean(selectionError),
+      onClick: goToLineups,
+    },
+    {
+      id: 4,
+      label: 'Jogar',
+      done: false,
+      active: false,
+      disabled: busy || !drafts || !confirmed.every(Boolean),
+      onClick: () => requireLogin(() => void start()),
+    },
+  ] as const
+
   return (
-    <div className="friendlies">
+    <div className="friendlies friendlies-compact">
       <div className="page-heading">
         <div>
           <span className="eyebrow">JOGO RÁPIDO · AMISTOSOS</span>
           <h1>{heading}</h1>
           <p>{subheading}</p>
         </div>
-        <Gamepad2 className="friendly-heading-icon" size={42} />
+        <Gamepad2 className="friendly-heading-icon" size={36} />
       </div>
-      <ol className="friendly-steps" aria-label="Etapas do amistoso">
-        <li className={!stepTeamsDone ? 'active' : 'complete'} aria-current={!stepTeamsDone && !drafts ? 'step' : undefined}>
-          <span>{stepTeamsDone ? <Check size={13} /> : '01'}</span> Escolher times
-        </li>
-        <li
-          className={phase === 'kits' ? 'active' : drafts ? 'complete' : ''}
-          aria-current={phase === 'kits' ? 'step' : undefined}
-        >
-          <span>{drafts ? <Check size={13} /> : '02'}</span> Uniformes
-        </li>
-        <li className={drafts ? 'active' : ''} aria-current={drafts ? 'step' : undefined}>
-          <span>03</span> Ajustar escalações
-        </li>
-        <li>
-          <span>04</span> Jogar
-        </li>
-      </ol>
+      <div className="friendly-steps-row">
+        <ol className="friendly-steps" aria-label="Etapas do amistoso">
+          {stepItems.map((step) => (
+            <li
+              key={step.id}
+              className={`${step.active ? 'active' : ''} ${step.done ? 'complete' : ''}`.trim()}
+            >
+              <button
+                type="button"
+                className="friendly-step-button"
+                aria-current={step.active ? 'step' : undefined}
+                disabled={step.disabled}
+                onClick={step.onClick}
+              >
+                <span>
+                  {step.done ? <Check size={12} /> : `0${step.id}`}
+                </span>
+                {step.label}
+              </button>
+            </li>
+          ))}
+        </ol>
+        <div className="friendly-step-actions">
+        {!drafts && phase === 'teams' && (
+          <button
+            className="button button-primary button-small"
+            type="button"
+            disabled={!!selectionError}
+            onClick={goToKits}
+          >
+            <ShirtIcon size={16} aria-hidden />
+            Escolher uniformes
+            <ArrowRight size={16} />
+          </button>
+        )}
+        {!drafts && phase === 'kits' && (
+          <>
+            <button type="button" className="button button-ghost button-small" onClick={goToTeams}>
+              <ArrowLeft size={15} /> Voltar aos times
+            </button>
+            <button type="button" className="button button-primary button-small" onClick={goToLineups}>
+              Ajustar escalações
+              <ArrowRight size={16} />
+            </button>
+          </>
+        )}
+        {drafts && (
+          <>
+            <button
+              type="button"
+              className="button button-ghost button-small"
+              disabled={busy}
+              onClick={() => {
+                setDrafts(null)
+                setPhase('kits')
+                setError('')
+              }}
+            >
+              <ShirtIcon size={15} aria-hidden />
+              Uniformes
+            </button>
+            <button
+              type="button"
+              className="button button-primary button-small"
+              disabled={busy || !confirmed.every(Boolean)}
+              onClick={() => requireLogin(() => void start())}
+            >
+              <Play size={16} />
+              {busy ? 'Preparando partida…' : 'Iniciar amistoso'}
+            </button>
+          </>
+        )}
+        </div>
+      </div>
       {error && (
         <div className="error-banner" role="alert">
           {error}
@@ -607,56 +783,18 @@ export default function Friendlies({
                 </>
               )}
             </p>
-            {phase === 'teams' ? (
-              <button
-                className="button button-primary"
-                type="button"
-                disabled={!!selectionError}
-                onClick={() => {
-                  updateSelections(selections)
-                  setPhase('kits')
-                  setError('')
-                }}
-              >
-                Escolher uniformes <ArrowRight size={17} />
-              </button>
-            ) : (
-              <div className="friendly-kit-actions">
-                <button
-                  type="button"
-                  className="button button-ghost"
-                  onClick={() => setPhase('teams')}
-                >
-                  <ArrowLeft size={15} /> Voltar aos times
-                </button>
-                <button
-                  className="button button-primary"
-                  type="button"
-                  onClick={() => {
-                    requireLogin(() => {
-                      setDrafts(structuredClone(teams))
-                      setConfirmed([false, false])
-                      setActiveSide(0)
-                      setError('')
-                    })
-                  }}
-                >
-                  Ajustar escalações <ArrowRight size={17} />
-                </button>
-              </div>
-            )}
           </div>
-          {phase === 'teams' && (recent.length > 0 || historyError) && (
+          {phase === 'teams' && (recentFive.length > 0 || historyError) && (
             <section className="panel friendly-history">
               <div className="section-heading">
                 <div>
-                  <h2>Últimos amistosos</h2>
+                  <h2>Últimos 5 amistosos</h2>
                   <p>Volte à transmissão ou confira o resultado.</p>
                 </div>
                 <Gamepad2 size={20} />
               </div>
               {historyError && <p role="status">{historyError}</p>}
-              {recent.map((match) => (
+              {recentFive.map((match) => (
                 <Fixture
                   key={match.id}
                   match={match}
@@ -751,27 +889,14 @@ export default function Friendlies({
               </button>
             </div>
           </div>
-          <div className="friendly-bottom">
+          <div className="friendly-bottom friendly-bottom-hint">
             <p>
               {confirmed.every(Boolean)
-                ? 'Tudo pronto. Os dois times estão escalados.'
-                : 'Confirme a escalação dos dois times para iniciar.'}
+                ? 'Tudo pronto — use Iniciar amistoso no topo.'
+                : 'Confirme a escalação dos dois times; depois inicie pelo topo.'}
               <br />
               <small>O resultado não altera tabelas, títulos ou suspensões dos campeonatos.</small>
             </p>
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={busy || !confirmed.every(Boolean)}
-              onClick={() =>
-                requireLogin(() => {
-                  void start()
-                })
-              }
-            >
-              <Play size={17} />
-              {busy ? 'Preparando partida…' : 'Iniciar amistoso'}
-            </button>
           </div>
         </section>
       )}

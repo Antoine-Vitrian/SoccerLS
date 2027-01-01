@@ -573,8 +573,7 @@ export default function MatchCenter({
         </div>
         {match.status === 'scheduled' && (
           <p className="duration-note">
-            Transmissão em ritmo padrão, com tempo para acompanhar a construção e a conclusão de
-            cada jogada.
+            Cada minuto da partida dura um segundo. Os pênaltis mantêm a câmera em ritmo lento.
           </p>
         )}
       </section>
@@ -595,7 +594,10 @@ export default function MatchCenter({
             key={tab.id}
             role="tab"
             aria-selected={view === tab.id}
-            onClick={() => setView(tab.id)}
+            onClick={() => {
+              atmosphere.unlock()
+              setView(tab.id)
+            }}
           >
             <tab.icon size={16} />
             {tab.name}
@@ -641,9 +643,9 @@ export default function MatchCenter({
             motion={motion}
             setMotion={setMotion}
           />
-          <MatchMoment match={match} atmosphere={atmosphere} />
         </div>
       </div>
+      <MatchMoment match={match} atmosphere={atmosphere} />
       {view === 'stats' && <MatchStats match={match} />}
       {view === 'lineups' && <MatchLineups match={match} formations={data.formations} />}
       {view === 'ratings' && <MatchRatings match={match} />}

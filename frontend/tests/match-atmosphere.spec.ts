@@ -4,7 +4,7 @@ import type { Match, MatchEvent } from '../src/types'
 test('curated feed, first-half added time, crowd reactions and saved mute preference', async ({
   page,
 }, info) => {
-  for (const name of ['crowd-goal', 'crowd-miss']) {
+  for (const name of ['crowd-goal', 'crowd-miss', 'crowd-ambience']) {
     const response = await page.request.get(`/audio/${name}.wav`)
     expect(response.headers()['content-type']).toContain('audio/wav')
     expect((await response.body()).subarray(0, 4).toString()).toBe('RIFF')
@@ -65,12 +65,18 @@ test('curated feed, first-half added time, crowd reactions and saved mute prefer
     if (localStorage.getItem('soccerls-crowd') === null)
       localStorage.setItem('soccerls-crowd', 'on')
     const heard: string[] = []
-    Object.assign(window, { heard })
+    const playing = new Set<HTMLMediaElement>()
+    Object.assign(window, { heard, playing })
     HTMLMediaElement.prototype.play = function () {
-      if (this.volume > 0) heard.push(this.src.split('/').at(-1)!)
+      if (this.volume > 0) {
+        heard.push(this.src.split('/').at(-1)!)
+        playing.add(this)
+      }
       return Promise.resolve()
     }
-    HTMLMediaElement.prototype.pause = function () {}
+    HTMLMediaElement.prototype.pause = function () {
+      playing.delete(this)
+    }
   })
   await page.route('**/api/matches/9200', (route) => route.fulfill({ json: fixture }))
   await page.route('**/api/live-matches', (route) => route.fulfill({ json: [] }))
@@ -84,7 +90,19 @@ test('curated feed, first-half added time, crowd reactions and saved mute prefer
   await expect(page.locator('.timeline .event-substitution')).toHaveCount(1)
   await expect(page.locator('.timeline .event-yellow')).toHaveCount(1)
   await expect(page.locator('.match-moment')).toHaveCount(0)
-  const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard)
+  const heard = () =>
+    page.evaluate(() =>
+      (window as unknown as { heard: string[] }).heard.filter(
+        (name) => name !== 'crowd-ambience.wav',
+      ),
+    )
+  const ambientPlaying = () =>
+    page.evaluate(() =>
+      [...(window as unknown as { playing: Set<HTMLMediaElement> }).playing].some(
+        (clip) => clip.loop && clip.src.endsWith('/crowd-ambience.wav'),
+      ),
+    )
+  await expect.poll(ambientPlaying).toBe(true)
   expect(await heard()).toEqual([])
 
   fixture.minute = 47
@@ -93,8 +111,13 @@ test('curated feed, first-half added time, crowd reactions and saved mute prefer
     ...fixture.events,
     event('goal', 47, { assist_name: base.home.players[5].name }),
   ]
-  await expect(page.locator('.match-moment')).toHaveCount(0)
   await expect.poll(heard).toEqual(['crowd-goal.wav'])
+  expect(await ambientPlaying()).toBe(true)
+  await expect(page.locator('.match-moment')).toContainText('GOOOL!')
+  await expect(page.locator('.match-moment')).toContainText(scorer.name)
+  await page.waitForTimeout(2000)
+  await expect(page.locator('.match-moment')).toBeVisible()
+  await expect(page.locator('.match-moment')).toHaveCount(0, { timeout: 1800 })
   await page.screenshot({ path: info.outputPath('goal-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await expect
@@ -107,6 +130,7 @@ test('curated feed, first-half added time, crowd reactions and saved mute prefer
   await expect(page.locator('.match-moment')).toHaveCount(0)
   await expect.poll(heard).toEqual(['crowd-goal.wav', 'crowd-miss.wav'])
   await page.getByRole('button', { name: 'Silenciar torcida', exact: true }).click()
+  await expect.poll(ambientPlaying).toBe(false)
   fixture.minute = 49
   fixture.events = [...fixture.events, event('kickoff', 49)]
   await expect(page.locator('.match-clock')).toContainText('46′')
@@ -114,7 +138,7 @@ test('curated feed, first-half added time, crowd reactions and saved mute prefer
   fixture.minute = 50
   fixture.home_score = 3
   fixture.events = [...fixture.events, event('goal', 50)]
-  await expect(page.locator('.match-moment')).toHaveCount(0)
+  await expect(page.locator('.match-moment')).toContainText('GOOOL!')
   expect(await heard()).toEqual(['crowd-goal.wav', 'crowd-miss.wav'])
   expect(await page.evaluate(() => localStorage.getItem('soccerls-crowd'))).toBe('off')
   await page.reload()
@@ -123,4 +147,13 @@ test('curated feed, first-half added time, crowd reactions and saved mute prefer
   ).toBeVisible()
   await expect(page.locator('.match-moment')).toHaveCount(0)
   expect(await heard()).toEqual([])
+  expect(await ambientPlaying()).toBe(false)
+  await page.getByRole('button', { name: 'Ativar som da torcida', exact: true }).click()
+  await expect.poll(ambientPlaying).toBe(true)
+  fixture.paused = 1
+  await expect.poll(ambientPlaying).toBe(false)
+  fixture.paused = 0
+  await expect.poll(ambientPlaying).toBe(true)
+  fixture.status = 'finished'
+  await expect.poll(ambientPlaying).toBe(false)
 })

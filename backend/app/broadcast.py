@@ -1,9 +1,9 @@
 """One broadcast tempo: finish every action before advancing the match clock."""
 from .football_geometry import metres
 
-MIN_SCENE_SECONDS = .7
-MAX_SCENE_SECONDS = 4.
-GOAL_SCENE_SECONDS = 2.4
+MIN_SCENE_SECONDS = 1.
+MAX_SCENE_SECONDS = 1.
+GOAL_SCENE_SECONDS = 1.
 PLAY_PACE = .42
 RESET_PACE = .27
 HOLD_PACE = .24
@@ -44,21 +44,29 @@ def scene_timing(frame):
         else:
             pace = PENALTY_PACES['play'] if penalty else PLAY_PACE
         durations.append(round(max(.35 if penalty else .22, seconds * pace), 3))
-    total = max(MIN_SCENE_SECONDS, sum(durations))
+    total = max(.7 if penalty else MIN_SCENE_SECONDS, sum(durations))
     if tracking.get('event_type') == 'goal':
         total = max(5.5 if penalty else GOAL_SCENE_SECONDS, total)
     if penalty:
         camera = 4.5 if penalty['stage'] in {'intro', 'setup'} else 3.5 if penalty.get('shootout') else 5.5
-        if not penalty.get('shootout') and any(action['kind'] == 'foul' for action in tracking.get('actions', [])) and durations:
-            durations[-1] = max(durations[-1], camera)
-            total = max(total, sum(durations))
+        foul = next((i for i, action in enumerate(tracking.get('actions', [])) if action['kind'] == 'foul'), None)
+        if not penalty.get('shootout') and foul is not None:
+            # Show contact at normal pace, then hold this minute for the full kick.
+            contact_total = sum(durations[:foul + 1])
+            contact = min(1., contact_total)
+            camera_total = sum(durations[foul + 1:])
+            durations = [duration * contact / contact_total for duration in durations[:foul + 1]] + [
+                duration * camera / camera_total for duration in durations[foul + 1:]
+            ]
+            total = contact + camera
         total = max(total, camera)
-    elif total > MAX_SCENE_SECONDS:
-        # Fit the whole play into one compact minute, keeping all motion segments
-        # and the goal's impact aligned with the scoreboard.
-        scale = MAX_SCENE_SECONDS / total
-        durations = [round(duration * scale, 6) for duration in durations]
-        total = MAX_SCENE_SECONDS
+    else:
+        # Every regular match minute lasts one second, including goal scenes.
+        # Preserve the relative timing of every touch inside that second.
+        action_total = sum(durations)
+        if action_total:
+            durations = [duration / action_total for duration in durations]
+        total = 1.
     return durations, round(total, 3)
 
 

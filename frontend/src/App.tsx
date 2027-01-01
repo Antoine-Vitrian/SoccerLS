@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import {
   LayoutDashboard,
   Shield,
@@ -61,10 +61,12 @@ import HallOfChampions, {
 import { applyTheme, formatNames, locationLabel, normalize } from './competitionUtils'
 import type { Bootstrap, League, Team } from './types'
 
+const PenaltyDuel = lazy(() => import('./PenaltyDuel'))
 const navigation = [
   { id: 'dashboard', label: 'Visão geral', icon: LayoutDashboard },
   { id: 'teams', label: 'Times e elencos', icon: Shield },
   { id: 'friendlies', label: 'Amistosos', icon: Gamepad2 },
+  { id: 'penalties', label: 'Duelo de pênaltis', icon: Goal },
   { id: 'manage', label: 'Campeonatos', icon: ListOrdered },
   { id: 'hall', label: 'Hall dos Campeões', icon: Trophy },
 ]
@@ -364,7 +366,7 @@ export default function App() {
             </div>
           ) : (
             <>
-              {!path.includes('/') && !['login', 'friendlies'].includes(page) && (
+              {!path.includes('/') && !['login', 'friendlies', 'penalties'].includes(page) && (
                 <div className="page-heading">
                   <div>
                     <div className="eyebrow">O JOGO É SEU.</div>
@@ -410,7 +412,9 @@ export default function App() {
                   </button>
                 </div>
               )}
-              {!['teams', 'match', 'hall', 'manage', 'login', 'friendlies'].includes(page) && (
+              {!['teams', 'match', 'hall', 'manage', 'login', 'friendlies', 'penalties'].includes(
+                page,
+              ) && (
                 <div className="league-toolbar">
                   <div className="league-selector">
                     {league?.logo ? (
@@ -492,6 +496,10 @@ export default function App() {
                 <LoginPage leagues={data?.leagues ?? []} teams={data?.teams ?? []} />
               ) : page === 'friendlies' ? (
                 <Friendlies data={data} onOpen={openMatch} />
+              ) : page === 'penalties' ? (
+                <Suspense fallback={<p role="status">Preparando o duelo…</p>}>
+                  <PenaltyDuel teams={data.teams} />
+                </Suspense>
               ) : page === 'manage' ? (
                 creatingLeague || creatingEdition ? (
                   !user ? (

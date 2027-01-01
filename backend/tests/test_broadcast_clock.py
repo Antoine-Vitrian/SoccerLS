@@ -23,7 +23,7 @@ def test_added_time_is_played_before_halftime_and_survives_resume(client):
     assert result['frames'][halftime]['fields'][0][0]['x'] < 50
     assert result['frames'][halftime + 1]['fields'][0][0]['x'] > 50
     assert all(
-        f['playback_seconds'] >= MIN_SCENE_SECONDS
+        f['playback_seconds'] == 1
         for f in result['frames']
         if not f['tracking'].get('penalty')
     )

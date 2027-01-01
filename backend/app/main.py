@@ -410,7 +410,7 @@ def frontend(path: str):
         # Only serve known public entry points; never resolve arbitrary user paths.
         if path in {"favicon.svg"}:
             return FileResponse(DIST / path)
-        if path in {'audio/crowd-goal.wav', 'audio/crowd-miss.wav'}:
+        if path in {'audio/crowd-goal.wav', 'audio/crowd-miss.wav', 'audio/crowd-ambience.wav'}:
             return FileResponse(DIST / path, media_type='audio/wav')
         return FileResponse(DIST / "index.html")
     return JSONResponse({"name": "SoccerLS", "message": "Frontend: execute npm run dev na pasta frontend.", "docs": "/docs"})

@@ -4,7 +4,7 @@ import { RadarScene, previewFrame, radarColors } from './radarScene'
 import type { BallAction, Bootstrap, Match, Player, Team, TrackingFrame } from './types'
 import { matchMinute } from './MatchSymbols'
 import './radar.css'
-import PenaltyScene from './PenaltyScene'
+import PenaltyScene, { penaltyOffset } from './PenaltyScene'
 
 const placement = (action: BallAction) =>
   ['goal_kick_setup', 'corner_setup', 'throw_in_setup'].includes(action.kind)
@@ -109,17 +109,9 @@ export default function MatchRadar({
       highlights.set(play.minute, play)
   }
   const plays = [...highlights.values()]
-  const shown = frames.find((frame) => frame.minute === cursor.minute) || snapshot
-  const foulSegment = shown.tracking.actions?.findIndex((action) => action.kind === 'foul') ?? -1
-  const contactPenalty = Boolean(
-    shown.tracking.penalty &&
-    !shown.tracking.penalty.shootout &&
-    foulSegment >= 0 &&
-    match.status === 'live',
-  )
   const penaltyCam = Boolean(
     tracking.penalty &&
-    (!contactPenalty || cursor.minute !== shown.minute || cursor.segment > foulSegment),
+    (!motion || match.status !== 'live' || (match.frame_progress ?? 0) >= penaltyOffset(match)),
   )
   const current =
     visibleActions[0]?.minute === cursor.minute && !penaltyCam ? visibleActions[0].action : null
@@ -205,7 +197,9 @@ export default function MatchRadar({
             </b>
             <strong style={{ color: colors[1] }}>{match.away.short_name}</strong>
           </div>
-          <span className="radar-speed">Ritmo padrão</span>
+          <span className="radar-speed">
+            {tracking.penalty ? 'Relógio parado · Pênalti' : 'Ritmo padrão'}
+          </span>
         </div>
         {!penaltyCam && (
           <div className="radar-action" data-action={current?.kind} aria-live="polite">

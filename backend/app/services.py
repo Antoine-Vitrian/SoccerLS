@@ -7,7 +7,7 @@ from .ratings import rate_players
 from .simulator import eligible_team
 from .tracking import TRACKING_VERSION, add_tracking
 from .rosters import resolve_callups
-from .broadcast import scene_timing
+from .broadcast import scene_timing, time_scene
 
 
 def get_team(conn, team_id):
@@ -112,13 +112,16 @@ def match_view(conn, match, after_minute=None):
                 if kick and kick['stage'] == 'result' and kick['team_id'] == event.get('team_id'):
                     event['kick'] = kick
         frame = simulation["frames"][match["minute"]]
+        first_frame = max(0, match['minute'] - 10) if after_minute is None else max(0, min(after_minute + 1, match['minute']))
+        # Apply the current tempo to saved matches as well as new simulations.
+        for visible_frame in simulation['frames'][first_frame:match['minute'] + 1]:
+            time_scene(visible_frame)
         for side, tactics in enumerate(frame.get('tactics', [])):
             snapshot[side].update({k: v for k, v in tactics.items() if v is not None})
         ratings = json.loads(match.get("player_ratings") or "[]") if match["status"] == "finished" else []
         regular_minute = min(match["minute"], next((e["minute"] for e in visible if e["type"] == "shootout_start"), match["minute"]))
         if not ratings: ratings = rate_players(snapshot, visible, regular_minute, frame["score"])
         result.update(home=snapshot[0], away=snapshot[1], events=visible, frame=frame, player_ratings=ratings)
-        first_frame = max(0, match['minute'] - 10) if after_minute is None else max(0, min(after_minute + 1, match['minute']))
         result['tracking_frames'] = [{**f, 'step_seconds': frame_seconds(match, f)}
                                      for f in simulation['frames'][first_frame:match['minute'] + 1]]
         result['step_seconds'] = frame_seconds(match, frame)

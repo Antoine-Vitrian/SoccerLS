@@ -324,26 +324,34 @@ export function MatchLineups({
         <Shield size={18} />
       </div>
       <div className="match-lineup-fields">
-        {teams.map((team, index) => (
-          <div key={team.id}>
-            <h3>
-              <Crest team={team} size={22} />
-              <span>
-                {team.name} <small>{team.formation}</small>
-              </span>
-            </h3>
-            <Pitch
-              team={team}
-              slots={formations[team.formation]}
-              field={match.frame?.fields[index]}
-              awayKit={index === 1}
-              starterLineup
-              showMatchStatus
-              matchEvents={match.events}
-              teamId={team.id}
-            />
-          </div>
-        ))}
+        {teams.map((team, index) => {
+          const isHome = team.id === match.home_id
+          return (
+            <div
+              key={team.id}
+              className={`lineup-field-column ${isHome ? 'is-home' : 'is-away'}`}
+            >
+              <h3 className="lineup-field-heading">
+                <Crest team={team} size={22} />
+                <span>
+                  {team.name} <small>{team.formation}</small>
+                </span>
+              </h3>
+              <div className="lineup-field-pitch">
+                <Pitch
+                  team={team}
+                  slots={formations[team.formation]}
+                  field={match.frame?.fields[index]}
+                  awayKit={index === 1}
+                  starterLineup
+                  showMatchStatus
+                  matchEvents={match.events}
+                  teamId={team.id}
+                />
+              </div>
+            </div>
+          )
+        })}
       </div>
       <div className="broadcast-reserves-board">
         <h3>

@@ -1,21 +1,51 @@
-.match-lineup-fields h3 {
+.broadcast-lineups .match-lineup-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 22px;
+  row-gap: 0;
+  margin: 0 24px 20px;
+  align-items: start;
+}
+.broadcast-lineups .lineup-field-column {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+}
+.broadcast-lineups .lineup-field-column.is-home {
+  grid-column: 1;
+}
+.broadcast-lineups .lineup-field-column.is-away {
+  grid-column: 2;
+}
+.broadcast-lineups .lineup-field-heading {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 0;
   overflow: visible;
+  width: 100%;
+  justify-content: flex-start;
 }
-.match-lineup-fields h3 > span {
+.broadcast-lineups .lineup-field-heading > span {
   min-width: 0;
   line-height: 1.35;
 }
-.match-lineup-fields h3 .crest,
-.match-lineup-fields h3 .crest-image {
+.broadcast-lineups .lineup-field-heading .crest,
+.broadcast-lineups .lineup-field-heading .crest-image {
   flex-shrink: 0;
   object-fit: contain;
 }
-.match-lineup-fields > div {
+.broadcast-lineups .lineup-field-pitch {
+  width: 100%;
   min-width: 0;
-  overflow: visible;
+}
+.broadcast-lineups .lineup-field-pitch > .pitch {
+  width: 100%;
+  max-width: none;
+  margin: 0;
 }
 
 .broadcast-reserves-board {
@@ -251,7 +281,10 @@
   align-items: start;
   max-width: 760px;
   margin: 0 auto;
-  padding: 0 12px 8px;
+  padding: 0 16px 8px;
+}
+.broadcast-feed-panel .timeline-split {
+  padding-top: 4px;
 }
 .timeline-split-row {
   display: contents;

@@ -13,20 +13,21 @@ const timing = (runUp: boolean) =>
   runUp ? { contact: 0.42, impact: 0.65 } : { contact: 0.04, impact: 0.43 }
 
 // The field contact finishes before the dedicated penalty camera starts its clock.
-function penaltyOffset(game: Match | null) {
+export function penaltyOffset(game: Match | null) {
   const tracking = game?.frame?.tracking
   if (!tracking?.penalty || tracking.penalty.shootout) return 0
   const actions = tracking.actions ?? []
   const contact = actions.findIndex((action) => action.kind === 'foul')
   if (contact < 0) return 0
   const weights = actions.map((action) => action.duration || 1)
-  return (
+  const contactProgress =
     weights.slice(0, contact + 1).reduce((sum, weight) => sum + weight, 0) /
     Math.max(
       0.01,
       weights.reduce((sum, weight) => sum + weight, 0),
     )
-  )
+  const camera = tracking.penalty.stage === 'result' ? 5.5 : 4.5
+  return Math.max(0, Math.min(contactProgress, 1 - camera / (game?.step_seconds ?? camera)))
 }
 
 // The server commits events at the start of the frame. Reveal goals at impact.
@@ -132,7 +133,7 @@ function useKickClock(progress: number, duration: number, running: boolean, anim
   return animated ? time : 1
 }
 
-const Stadium = memo(function Stadium() {
+export const Stadium = memo(function Stadium() {
   const id = useId()
   const paint = (key: string) => 'url(#' + id + key + ')'
   return (
@@ -246,7 +247,7 @@ const Stadium = memo(function Stadium() {
   )
 })
 
-function Keeper({ x, y, lean, dive }: { x: number; y: number; lean: number; dive: number }) {
+export function Keeper({ x, y, lean, dive }: { x: number; y: number; lean: number; dive: number }) {
   return (
     <g className="penalty-keeper" transform={'translate(' + x + ' ' + y + ') rotate(' + lean + ')'}>
       <g fill="none" strokeWidth="13" strokeLinecap="round" strokeLinejoin="round">

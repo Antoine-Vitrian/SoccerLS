@@ -9,18 +9,17 @@ from backend.tests.test_soccerls import client
 from backend.app.simulator import simulate
 
 
-def test_standard_pace_gives_each_pass_and_run_enough_time():
-    from backend.app.broadcast import PLAY_PACE, time_scene
+def test_standard_pace_fits_every_pass_and_run_into_one_second():
+    from backend.app.broadcast import time_scene
     frame = {'tracking': {'event_type': 'passing',
         'path': [{'x': 30, 'y': 50}, {'x': 50, 'y': 50}, {'x': 60, 'y': 50}],
         'actions': [{'kind': 'pass', 'duration': .1}, {'kind': 'carry', 'duration': .1}],
         'player_paths': {'runner': [{'x': 40, 'y': 50}, {'x': 60, 'y': 50}, {'x': 70, 'y': 50}]}}}
     time_scene(frame)
     first, second = frame['tracking']['actions']
-    assert first['duration'] >= 21 / 7.2 * PLAY_PACE - .001
-    assert second['duration'] >= (.25 + 10.5 / 4.8) * PLAY_PACE - .001
-    assert .9 < first['duration'] < 1.5
-    assert .8 < second['duration'] < 1.3
+    assert 0 < first['duration'] < 1
+    assert 0 < second['duration'] < 1
+    assert frame['playback_seconds'] == 1
     assert frame['playback_seconds'] == pytest.approx(first['duration'] + second['duration'])
 
 
@@ -32,7 +31,8 @@ def test_balanced_pace_shortens_waits_more_than_passes_and_finishes_and_is_stabl
         {'kind': 'shot', 'duration': 2}], 'player_paths': {}}}
     time_scene(frame)
     hold, passing, shot = frame['tracking']['actions']
-    assert .4 <= hold['duration'] < passing['duration'] < shot['duration'] <= 1.1
+    assert 0 < hold['duration'] < passing['duration'] < shot['duration'] < 1
+    assert frame['playback_seconds'] == 1
     timed = copy.deepcopy(frame)
     for _ in range(5):
         time_scene(frame)
@@ -206,6 +206,29 @@ def test_long_open_play_is_compact_and_repeated_timing_preserves_all_segments():
     assert frame['playback_seconds'] == MAX_SCENE_SECONDS
     assert len(frame['tracking']['actions']) == 4
     assert sum(action['duration'] for action in frame['tracking']['actions']) == pytest.approx(MAX_SCENE_SECONDS)
+    timed = copy.deepcopy(frame)
+    time_scene(frame)
+    assert frame == timed
+
+
+@pytest.mark.parametrize('outcome', ['goal', 'penalty_miss'])
+def test_box_contact_is_fast_and_the_full_penalty_camera_holds_the_same_minute(outcome):
+    import copy
+    from backend.app.broadcast import time_scene
+    frame = {'tracking': {
+        'event_type': outcome,
+        'penalty': {'stage': 'result', 'shootout': False},
+        'actions': [
+            {'kind': 'carry', 'duration': 20},
+            {'kind': 'foul', 'duration': 8},
+            {'kind': 'hold', 'duration': 1},
+        ],
+    }}
+    time_scene(frame)
+    actions = frame['tracking']['actions']
+    assert sum(a['duration'] for a in actions[:2]) == pytest.approx(1)
+    assert actions[2]['duration'] == 5.5
+    assert frame['playback_seconds'] == 6.5
     timed = copy.deepcopy(frame)
     time_scene(frame)
     assert frame == timed

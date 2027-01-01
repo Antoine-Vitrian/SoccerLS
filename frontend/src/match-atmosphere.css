@@ -7,11 +7,27 @@
 .broadcast-simulation-view .broadcast-pitch-stage > .arena-panel {
   min-height: 0;
 }
-.broadcast-feed-panel {
+.panel.broadcast-feed-panel {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: min(52vh, 440px);
+  max-height: min(78vh, 820px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.broadcast-feed-panel .section-heading {
+  flex-shrink: 0;
+}
+.broadcast-feed-panel .shootout-board {
+  flex-shrink: 0;
 }
 .broadcast-feed-panel .timeline {
-  max-height: min(72vh, 760px);
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  padding: 22px 0 14px;
 }
 .broadcast-pitch-stage {
   grid-area: pitch;
@@ -64,6 +80,15 @@
 }
 .moment-miss {
   --moment-accent: #ffb36b;
+}
+.match-broadcast > .match-moment {
+  position: fixed;
+  top: auto;
+  bottom: 24px;
+  left: auto;
+  right: 24px;
+  width: min(430px, calc(100vw - 32px));
+  z-index: 60;
 }
 .match-radar:fullscreen > .match-moment {
   position: fixed;

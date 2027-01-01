@@ -327,7 +327,7 @@ main {
   padding-top: 17px;
   padding-bottom: 17px;
 }
-.broadcast-timeline .timeline {
+.broadcast-timeline:not(.broadcast-feed-panel) .timeline {
   max-height: 700px;
 }
 .broadcast-numbers .match-stat {
